@@ -11,6 +11,7 @@ body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,sans
 header{position:sticky;top:0;background:#0e0e0ef2;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;z-index:2;backdrop-filter:blur(8px)}
 h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.01em}
 #st{font-size:12px;padding:3px 8px;border-radius:10px;background:#333;letter-spacing:.04em}
+#diag{font-size:11px;color:var(--mu);max-width:520px}
 .on{background:#0a3d3a!important;color:var(--up)}
 .off{background:#4a1a1d!important;color:var(--dn)}
 .wait{background:#3a3018!important;color:var(--wa)}
@@ -58,6 +59,7 @@ footer{color:var(--mu);font-size:11px;padding:4px 16px 24px;max-width:920px}
 <header>
   <h1>Over 1 / Under 8</h1>
   <span id="st">CONNECTING</span>
+  <span id="diag"></span>
   <div id="top"><span style="color:var(--mu)">Waiting for ticks…</span></div>
 </header>
 <main id="g"></main>
@@ -78,7 +80,7 @@ footer{color:var(--mu);font-size:11px;padding:4px 16px 24px;max-width:920px}
   Live ticks from Deriv's public WebSocket. Over 1 wins on last digit 2–9, Under 8 wins on 0–7 (base rate 80% each, because 8 of 10 digits win). Digits on these synthetic indices are independent uniform draws, so no signal here can guarantee an edge. The STRONG hit-rate on each card is the real measure of whether the heuristic is doing anything. This is not financial advice. Trade at your own risk.
 </footer>
 <script>
-const APP_ID = 1089;
+const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
 const N = 100;
 const $ = (id) => document.getElementById(id);
 const SYMS = [
@@ -294,6 +296,30 @@ function onTick(k, q, pip) {
 }
 
 let ws, hb, retry = 0, lastMsg = Date.now(), opened = false, gen = 0;
+const reqSym = {};
+let nextReq = 1;
+const seenMsg = {};
+let lastErr = "";
+let lastClose = "";
+
+function showDiag() {
+  const parts = [];
+  if (lastClose) parts.push(lastClose);
+  if (lastErr) parts.push(lastErr);
+  $("diag").textContent = parts.join(" · ");
+}
+
+function noteErr(msg) {
+  lastErr = msg;
+  showDiag();
+}
+
+function cardError(k, msg) {
+  const s = S[k];
+  if (!s) return;
+  s.e.p.textContent = "—";
+  s.e.ld.textContent = msg;
+}
 
 function st(t, c) {
   $("st").textContent = t;
@@ -301,19 +327,40 @@ function st(t, c) {
 }
 
 function subscribeAll() {
+  for (const id of Object.keys(reqSym)) delete reqSym[id];
   SYMS.forEach(([id], i) => {
     setTimeout(() => {
-      if (ws && ws.readyState === 1) {
-        ws.send(JSON.stringify({
-          ticks_history: id,
-          end: "latest",
-          count: 500,
-          style: "ticks",
-          subscribe: 1
-        }));
-      }
+      if (!ws || ws.readyState !== 1) return;
+      const req_id = nextReq++;
+      reqSym[req_id] = id;
+      ws.send(JSON.stringify({
+        ticks_history: id,
+        end: "latest",
+        count: 500,
+        style: "ticks",
+        subscribe: 1,
+        req_id
+      }));
     }, i * 150);
   });
+  setTimeout(() => {
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ active_symbols: "brief", req_id: nextReq++ }));
+    }
+  }, SYMS.length * 150 + 80);
+}
+
+function symbolFrom(m) {
+  const rid = m.req_id != null ? m.req_id : (m.echo_req && m.echo_req.req_id);
+  if (rid != null && reqSym[rid]) return reqSym[rid];
+  if (m.echo_req && m.echo_req.ticks_history) return m.echo_req.ticks_history;
+  return null;
+}
+
+function markFirst(k, m) {
+  if (!k || seenMsg[k]) return;
+  seenMsg[k] = true;
+  console.log("first", k, m.msg_type);
 }
 
 function conn() {
@@ -322,17 +369,80 @@ function conn() {
     try { ws.close(); } catch (e) {}
   }
   st(opened ? "RECONNECTING" : "CONNECTING", opened ? "off" : "wait");
-  const sock = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + APP_ID);
+  const sock = new WebSocket(WS_URL);
   ws = sock;
   sock.onopen = () => {
     if (my !== gen) return;
+    console.log("open", WS_URL);
     retry = 0;
     opened = true;
     lastMsg = Date.now();
+    lastClose = "";
+    showDiag();
     st("LIVE", "on");
+    for (const k of Object.keys(seenMsg)) delete seenMsg[k];
     subscribeAll();
     clearInterval(hb);
     hb = setInterval(() => {
+      if (ws && ws.readyState === 1) ws.send('{"ping":1}');
+    }, 20000);
+  };
+  sock.onmessage = (ev) => {
+    if (my !== gen) return;
+    lastMsg = Date.now();
+    let m;
+    try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.error) {
+      const code = m.error.code != null ? String(m.error.code) : "";
+      const message = m.error.message || JSON.stringify(m.error);
+      console.warn("Deriv:", code, message);
+      noteErr((code ? code + " " : "") + message);
+      const sym = symbolFrom(m);
+      if (sym) cardError(sym, (code ? code + " " : "") + message);
+    }
+    if (m.msg_type === "history" && m.history) {
+      const k = symbolFrom(m);
+      markFirst(k, m);
+      const s = S[k];
+      if (!s) return;
+      if (m.pip_size != null) s.pip = m.pip_size;
+      const prices = m.history.prices || [];
+      s.digits = [];
+      for (let i = 0; i < prices.length; i++) {
+        s.digits.push(digitOf(prices[i], s.pip));
+        if (s.digits.length > 1000) s.digits.shift();
+      }
+      const l = prices.length - 1;
+      s.price = l >= 0 ? Number(prices[l]) : null;
+      s.prev = l >= 1 ? Number(prices[l - 1]) : null;
+      paint(k);
+    } else if (m.msg_type === "tick" && m.tick) {
+      markFirst(m.tick.symbol, m);
+      onTick(m.tick.symbol, m.tick.quote, m.tick.pip_size);
+    } else if (m.msg_type === "active_symbols" && Array.isArray(m.active_symbols)) {
+      const codes = m.active_symbols.map((s) => s.symbol).filter(Boolean);
+      const vol = codes.filter((c) => /^R_\\d+$/.test(c) || /^1HZ\\d+V$/.test(c) || /VOL/i.test(c));
+      console.log("active volatility symbols", vol.length ? vol : codes);
+    }
+  };
+  sock.onclose = (ev) => {
+    if (my !== gen) return;
+    console.log("close", ev.code, ev.reason || "");
+    clearInterval(hb);
+    lastClose = "close " + ev.code + (ev.reason ? " " + ev.reason : "");
+    showDiag();
+    st("RECONNECTING", "off");
+    const wait = Math.min(15000, 1000 * 2 ** retry);
+    retry++;
+    setTimeout(conn, wait);
+  };
+  sock.onerror = () => {
+    noteErr("socket error");
+    try { sock.close(); } catch (e) {}
+  };
+}
+
+setInterval(() => {
       if (ws && ws.readyState === 1) ws.send('{"ping":1}');
     }, 20000);
   };
