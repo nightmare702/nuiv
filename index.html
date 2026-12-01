@@ -576,66 +576,6 @@ $("copyLog").addEventListener("click", async () => {
 });
 
 setInterval(() => {
-      if (ws && ws.readyState === 1) ws.send('{"ping":1}');
-    }, 20000);
-  };
-  sock.onmessage = (ev) => {
-    if (my !== gen) return;
-    lastMsg = Date.now();
-    let m;
-    try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.error) {
-      const code = m.error.code != null ? String(m.error.code) : "";
-      const message = m.error.message || JSON.stringify(m.error);
-      console.warn("Deriv:", code, message);
-      noteErr((code ? code + " " : "") + message);
-      const sym = symbolFrom(m);
-      if (sym) cardError(sym, (code ? code + " " : "") + message);
-    }
-    if (m.msg_type === "history" && m.history) {
-      const k = symbolFrom(m);
-      markFirst(k, m);
-      const s = S[k];
-      if (!s) return;
-      if (m.pip_size != null) s.pip = m.pip_size;
-      const prices = m.history.prices || [];
-      s.digits = [];
-      for (let i = 0; i < prices.length; i++) {
-        s.digits.push(digitOf(prices[i], s.pip));
-        if (s.digits.length > 1000) s.digits.shift();
-      }
-      const l = prices.length - 1;
-      s.price = l >= 0 ? Number(prices[l]) : null;
-      s.prev = l >= 1 ? Number(prices[l - 1]) : null;
-      paint(k);
-    } else if (m.msg_type === "tick" && m.tick) {
-      markFirst(m.tick.symbol, m);
-      onTick(m.tick.symbol, m.tick.quote, m.tick.pip_size);
-    } else if (m.msg_type === "active_symbols" && Array.isArray(m.active_symbols)) {
-      const codes = m.active_symbols.map((s) => s.symbol).filter(Boolean);
-      const vol = codes.filter((c) => /^R_\\d+$/.test(c) || /^1HZ\\d+V$/.test(c) || /VOL/i.test(c));
-      console.log("active volatility symbols", vol.length ? vol : codes);
-    }
-  };
-  sock.onclose = (ev) => {
-    if (my !== gen) return;
-    console.log("close", ev.code, ev.reason || "");
-    clearInterval(hb);
-    lastClose = "close " + ev.code + (ev.reason ? " " + ev.reason : "");
-    showDiag();
-    st("RECONNECTING", "off");
-    const wait = Math.min(15000, 1000 * 2 ** retry);
-    retry++;
-    setTimeout(conn, wait);
-  };
-  sock.onerror = () => {
-    noteErr("socket error");
-    try { sock.close(); } catch (e) {}
-  };
-}
-
-
-setInterval(() => {
   updateStatus();
 }, 5000);
 
