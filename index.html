@@ -11,7 +11,7 @@ body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,sans
 header{position:sticky;top:0;background:#0e0e0ef2;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;z-index:2;backdrop-filter:blur(8px)}
 h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.01em}
 #st{font-size:12px;padding:3px 8px;border-radius:10px;background:#333;letter-spacing:.04em}
-#diag{font-size:11px;color:var(--mu);max-width:520px}
+#diag{font-size:11px;color:var(--mu);max-width:760px;overflow-wrap:anywhere}#copyLog{font:inherit;font-size:11px;color:var(--tx);background:#222;border:1px solid var(--line);border-radius:5px;padding:5px 8px;cursor:pointer}#connLog{white-space:pre-wrap;max-height:260px;overflow:auto;background:#111;padding:9px;border:1px solid var(--line);border-radius:6px;color:var(--tx);font:11px/1.5 ui-monospace,monospace}.card-error{color:var(--dn)!important}
 .on{background:#0a3d3a!important;color:var(--up)}
 .off{background:#4a1a1d!important;color:var(--dn)}
 .wait{background:#3a3018!important;color:var(--wa)}
@@ -60,6 +60,7 @@ footer{color:var(--mu);font-size:11px;padding:4px 16px 24px;max-width:920px}
   <h1>Over 1 / Under 8</h1>
   <span id="st">CONNECTING</span>
   <span id="diag"></span>
+  <button id="copyLog" type="button">Copy log</button>
   <div id="top"><span style="color:var(--mu)">Waiting for ticks…</span></div>
 </header>
 <main id="g"></main>
@@ -76,11 +77,19 @@ footer{color:var(--mu);font-size:11px;padding:4px 16px 24px;max-width:920px}
   <p><code>score = clamp(0…100, round(50 + 10·z100 + 6·z30 + min(gap,6)·2.5 − (gap==0 ? 15 : 0) + 4·zDecay + agree + cluster))</code></p>
   <p>STRONG ≥ 72, WATCH ≥ 60, otherwise WAIT. The hit-rate only counts ticks that arrive <em>after</em> the card was already STRONG. It is a live scoreboard, not a backtest.</p>
 </details>
+<details id="connectionDetails">
+  <summary>Connection log</summary>
+  <pre id="connLog">No connection events yet.</pre>
+</details>
 <footer>
   Live ticks from Deriv's public WebSocket. Over 1 wins on last digit 2–9, Under 8 wins on 0–7 (base rate 80% each, because 8 of 10 digits win). Digits on these synthetic indices are independent uniform draws, so no signal here can guarantee an edge. The STRONG hit-rate on each card is the real measure of whether the heuristic is doing anything. This is not financial advice. Trade at your own risk.
 </footer>
 <script>
-const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
+const ENDPOINTS = [
+  "wss://api.derivws.com/trading/v1/options/ws/public",
+  "wss://ws.derivws.com/websockets/v3?app_id=1089"
+];
+let endpointIndex = 0;
 const N = 100;
 const $ = (id) => document.getElementById(id);
 const SYMS = [
@@ -124,6 +133,7 @@ SYMS.forEach(([id, n]) => {
     pip: 2,
     digits: [],
     pl: {},
+    error: "",
     rec: { o: [0, 0], u: [0, 0] },
     e: {
       p: d.querySelector(".p"),
@@ -208,6 +218,7 @@ function paint(k) {
   const s = S[k];
   const e = s.e;
   const d = s.digits;
+  if (s.error) return;
   if (!d.length || s.price == null) return;
   const ld = d[d.length - 1];
   e.p.textContent = Number(s.price).toFixed(s.pip);
@@ -295,15 +306,28 @@ function onTick(k, q, pip) {
   paint(k);
 }
 
-let ws, hb, retry = 0, lastMsg = Date.now(), opened = false, gen = 0;
+let ws, hb, retry = 0, lastMsg = 0, gen = 0;
 const reqSym = {};
 let nextReq = 1;
 const seenMsg = {};
 let lastErr = "";
 let lastClose = "";
+let connectionLog = [];
+let consecutivePreMessageFailures = 0;
+let receivedOnSocket = false;
+let reconnectTimer = null;
+
+function endpoint() { return ENDPOINTS[endpointIndex]; }
+
+function logEvent(type, detail = "") {
+  const stamp = new Date().toLocaleString();
+  connectionLog.push(`[${stamp}] ${type}${detail ? " — " + detail : ""}`);
+  if (connectionLog.length > 30) connectionLog = connectionLog.slice(-30);
+  $("connLog").textContent = connectionLog.join("\n");
+}
 
 function showDiag() {
-  const parts = [];
+  const parts = ["Endpoint: " + endpoint()];
   if (lastClose) parts.push(lastClose);
   if (lastErr) parts.push(lastErr);
   $("diag").textContent = parts.join(" · ");
@@ -311,19 +335,53 @@ function showDiag() {
 
 function noteErr(msg) {
   lastErr = msg;
+  logEvent("error", msg);
   showDiag();
 }
 
 function cardError(k, msg) {
   const s = S[k];
   if (!s) return;
-  s.e.p.textContent = "—";
+  s.error = msg;
+  s.e.p.textContent = "ERROR";
+  s.e.p.className = "p card-error";
   s.e.ld.textContent = msg;
+  s.e.ld.className = "ld card-error";
+  for (const x of ["o", "u"]) {
+    const b = s.e[x];
+    b.className = "b WAIT";
+    b.querySelector("b").textContent = "—";
+    b.querySelector(".l").textContent = "ERROR";
+    b.querySelector(".m").textContent = msg;
+  }
 }
 
 function st(t, c) {
   $("st").textContent = t;
   $("st").className = c || "";
+}
+
+function updateStatus() {
+  if (!ws || ws.readyState === 0) {
+    st(gen ? "RECONNECTING" : "CONNECTING", gen ? "off" : "wait");
+    return;
+  }
+  if (ws.readyState !== 1) {
+    st("RECONNECTING", "off");
+    return;
+  }
+  if (!lastMsg) {
+    st("CONNECTED", "wait");
+    return;
+  }
+  const age = Date.now() - lastMsg;
+  if (age < 10000) st("LIVE", "on");
+  else st("STALE", "off");
+  // A dead network can leave a WebSocket half-open. Close it after the
+  // stale window so the browser can reconnect once connectivity returns.
+  if (age >= 15000) {
+    try { ws.close(); } catch (e) {}
+  }
 }
 
 function subscribeAll() {
@@ -354,36 +412,170 @@ function symbolFrom(m) {
   const rid = m.req_id != null ? m.req_id : (m.echo_req && m.echo_req.req_id);
   if (rid != null && reqSym[rid]) return reqSym[rid];
   if (m.echo_req && m.echo_req.ticks_history) return m.echo_req.ticks_history;
+  if (m.tick && m.tick.symbol) return m.tick.symbol;
   return null;
 }
 
 function markFirst(k, m) {
   if (!k || seenMsg[k]) return;
   seenMsg[k] = true;
-  console.log("first", k, m.msg_type);
+  logEvent("first message", k + " (" + (m.msg_type || "unknown") + ")");
 }
 
 function conn() {
   const my = ++gen;
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
   if (ws && (ws.readyState === 0 || ws.readyState === 1)) {
     try { ws.close(); } catch (e) {}
   }
-  st(opened ? "RECONNECTING" : "CONNECTING", opened ? "off" : "wait");
-  const sock = new WebSocket(WS_URL);
+
+  // Never combine digits from the previous socket with the next history.
+  for (const [id] of SYMS) {
+    S[id].digits = [];
+    S[id].price = null;
+    S[id].prev = null;
+    S[id].error = "";
+    S[id].e.p.textContent = "--";
+    S[id].e.p.className = "p";
+    S[id].e.ld.textContent = "last digit -";
+    S[id].e.ld.className = "ld";
+    for (const x of ["o", "u"]) {
+      const b = S[id].e[x];
+      b.className = "b WAIT";
+      b.querySelector("b").textContent = "--";
+      b.querySelector(".l").textContent = "WAIT";
+      b.querySelector(".m").textContent = "loading";
+    }
+  }
+  // Keep S[id].rec and S[id].pl intact: scoreboard history survives reconnects.
+  for (const k of Object.keys(seenMsg)) delete seenMsg[k];
+  lastMsg = 0;
+  receivedOnSocket = false;
+  updateStatus();
+  showDiag();
+
+  const target = endpoint();
+  const sock = new WebSocket(target);
   ws = sock;
+
   sock.onopen = () => {
     if (my !== gen) return;
-    console.log("open", WS_URL);
+    logEvent("open", target);
     retry = 0;
-    opened = true;
-    lastMsg = Date.now();
+    lastMsg = 0;
     lastClose = "";
     showDiag();
-    st("LIVE", "on");
-    for (const k of Object.keys(seenMsg)) delete seenMsg[k];
-    subscribeAll();
+    updateStatus();
     clearInterval(hb);
     hb = setInterval(() => {
+      if (ws === sock && sock.readyState === 1) {
+        try { sock.send('{"ping":1}'); } catch (e) {}
+      }
+    }, 20000);
+    subscribeAll();
+  };
+
+  sock.onmessage = (ev) => {
+    if (my !== gen) return;
+    lastMsg = Date.now();
+    if (!receivedOnSocket) {
+      receivedOnSocket = true;
+      consecutivePreMessageFailures = 0;
+    }
+    updateStatus();
+    let m;
+    try { m = JSON.parse(ev.data); } catch (e) { return; }
+
+    if (m.error) {
+      const code = m.error.code != null ? String(m.error.code) : "";
+      const message = m.error.message || JSON.stringify(m.error);
+      const full = (code ? code + " " : "") + message;
+      console.warn("Deriv:", full);
+      lastErr = full;
+      logEvent("API error", full);
+      showDiag();
+      const sym = symbolFrom(m);
+      if (sym) cardError(sym, full);
+    }
+
+    if (m.msg_type === "history" && m.history) {
+      const k = symbolFrom(m);
+      markFirst(k, m);
+      const s = S[k];
+      if (!s) return;
+      s.error = "";
+      if (m.pip_size != null) s.pip = m.pip_size;
+      const prices = m.history.prices || [];
+      s.digits = [];
+      for (let i = 0; i < prices.length; i++) {
+        s.digits.push(digitOf(prices[i], s.pip));
+        if (s.digits.length > 1000) s.digits.shift();
+      }
+      const l = prices.length - 1;
+      s.price = l >= 0 ? Number(prices[l]) : null;
+      s.prev = l >= 1 ? Number(prices[l - 1]) : null;
+      paint(k);
+    } else if (m.msg_type === "tick" && m.tick) {
+      markFirst(m.tick.symbol, m);
+      const s = S[m.tick.symbol];
+      if (s) s.error = "";
+      onTick(m.tick.symbol, m.tick.quote, m.tick.pip_size);
+    } else if (m.msg_type === "active_symbols" && Array.isArray(m.active_symbols)) {
+      const codes = m.active_symbols.map((s) => s.symbol).filter(Boolean);
+      const vol = codes.filter((c) => /^R_\d+$/.test(c) || /^1HZ\d+V$/.test(c) || /VOL/i.test(c));
+      console.log("active volatility symbols", vol.length ? vol : codes);
+    }
+  };
+
+  sock.onclose = (ev) => {
+    if (my !== gen) return;
+    clearInterval(hb);
+    const reason = ev.reason || "";
+    lastClose = "close " + ev.code + (reason ? " " + reason : "");
+    logEvent("close", "code " + ev.code + (reason ? ", reason " + reason : ""));
+    showDiag();
+    if (!receivedOnSocket) {
+      consecutivePreMessageFailures++;
+      if (consecutivePreMessageFailures >= 3) {
+        endpointIndex = endpointIndex === 0 ? 1 : 0;
+        consecutivePreMessageFailures = 0;
+        logEvent("endpoint switch", "now using " + endpoint());
+        showDiag();
+      }
+    }
+    st("RECONNECTING", "off");
+    const wait = Math.min(15000, 1000 * 2 ** retry);
+    retry++;
+    reconnectTimer = setTimeout(conn, wait);
+  };
+
+  sock.onerror = () => {
+    if (my !== gen) return;
+    noteErr("socket error");
+    try { sock.close(); } catch (e) {}
+  };
+}
+
+$("copyLog").addEventListener("click", async () => {
+  const value = connectionLog.join("\n") || "No connection events yet.";
+  try {
+    await navigator.clipboard.writeText(value);
+    $("copyLog").textContent = "Copied";
+    setTimeout(() => { $("copyLog").textContent = "Copy log"; }, 1500);
+  } catch (e) {
+    const area = document.createElement("textarea");
+    area.value = value;
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand("copy"); } catch (err) {}
+    area.remove();
+  }
+});
+
+setInterval(() => {
       if (ws && ws.readyState === 1) ws.send('{"ping":1}');
     }, 20000);
   };
@@ -444,12 +636,15 @@ function conn() {
 
 
 setInterval(() => {
-  if (ws && ws.readyState === 1 && Date.now() - lastMsg > 30000) ws.close();
+  updateStatus();
 }, 5000);
 
 addEventListener("online", () => {
   retry = 0;
   if (!ws || ws.readyState > 1) conn();
+});
+addEventListener("offline", () => {
+  updateStatus();
 });
 
 conn();
