@@ -442,48 +442,6 @@ function conn() {
   };
 }
 
-setInterval(() => {
-      if (ws && ws.readyState === 1) ws.send('{"ping":1}');
-    }, 20000);
-  };
-  sock.onmessage = (ev) => {
-    if (my !== gen) return;
-    lastMsg = Date.now();
-    let m;
-    try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.msg_type === "history" && m.history && m.echo_req) {
-      const k = m.echo_req.ticks_history;
-      const s = S[k];
-      if (!s) return;
-      s.pip = m.pip_size != null ? m.pip_size : s.pip;
-      const prices = m.history.prices || [];
-      s.digits = [];
-      for (let i = 0; i < prices.length; i++) {
-        s.digits.push(digitOf(prices[i], s.pip));
-        if (s.digits.length > 1000) s.digits.shift();
-      }
-      const l = prices.length - 1;
-      s.price = l >= 0 ? Number(prices[l]) : null;
-      s.prev = l >= 1 ? Number(prices[l - 1]) : null;
-      paint(k);
-    } else if (m.msg_type === "tick" && m.tick) {
-      onTick(m.tick.symbol, m.tick.quote, m.tick.pip_size);
-    } else if (m.error) {
-      console.warn("Deriv:", m.error.message || m.error);
-    }
-  };
-  sock.onclose = () => {
-    if (my !== gen) return;
-    clearInterval(hb);
-    st("RECONNECTING", "off");
-    const wait = Math.min(15000, 1000 * 2 ** retry);
-    retry++;
-    setTimeout(conn, wait);
-  };
-  sock.onerror = () => {
-    try { sock.close(); } catch (e) {}
-  };
-}
 
 setInterval(() => {
   if (ws && ws.readyState === 1 && Date.now() - lastMsg > 30000) ws.close();
