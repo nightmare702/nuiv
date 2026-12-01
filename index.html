@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Over 1 / Under 8 Dashboard</title>
+<style>
+:root{--bg:#0e0e0e;--card:#151717;--line:#2a2e2e;--tx:#e8e8e8;--mu:#8a9090;--up:#00a79e;--dn:#ff444f;--wa:#f5a623}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;background:#0e0e0ef2;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;z-index:2;backdrop-filter:blur(8px)}
+h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.01em}
+#st{font-size:12px;padding:3px 8px;border-radius:10px;background:#333;letter-spacing:.04em}
+.on{background:#0a3d3a!important;color:var(--up)}
+.off{background:#4a1a1d!important;color:var(--dn)}
+.wait{background:#3a3018!important;color:var(--wa)}
+#top{flex:1;display:flex;gap:6px;flex-wrap:wrap;font-size:12px;min-height:22px}
+.tag{background:#0a3d3a;color:var(--up);padding:3px 8px;border-radius:10px}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:14px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+.h{display:flex;justify-content:space-between;align-items:baseline;color:var(--mu);font-size:12px;gap:8px}
+.sym{color:var(--mu);font-variant-numeric:tabular-nums}
+.p{font-size:26px;font-weight:650;margin:4px 0 2px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.p.u{color:var(--up)}.p.d{color:var(--dn)}
+.s{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.b{border:1px solid var(--line);border-radius:6px;padding:8px;min-height:92px}
+.b small{color:var(--mu);display:block;font-size:11px}
+.b b{font-size:20px;margin-right:6px;font-variant-numeric:tabular-nums}
+.l{font-size:12px;font-weight:700;letter-spacing:.04em}
+.STRONG{border-color:var(--up);box-shadow:inset 0 0 0 1px #00a79e33}
+.STRONG .l{color:var(--up)}
+.WATCH{border-color:#6a5420}
+.WATCH .l{color:var(--wa)}
+.WAIT .l{color:var(--mu)}
+.m{margin-top:4px;line-height:1.35}
+.bars{display:flex;gap:3px;height:52px;align-items:flex-end;margin:12px 0 2px}
+.bars i{flex:1;background:#3a4040;border-radius:2px 2px 0 0;min-height:2px;display:block}
+.bars i.x{background:#7a2a30}
+.bars i.n{outline:1px solid #fff;outline-offset:1px}
+.lb{display:flex;gap:3px;color:var(--mu);font-size:10px}
+.lb span{flex:1;text-align:center}
+.ch{display:flex;gap:2px;margin-top:8px;flex-wrap:wrap}
+.ch em{font-style:normal;width:18px;height:18px;line-height:18px;text-align:center;font-size:11px;border-radius:3px;background:#222;font-variant-numeric:tabular-nums}
+.ch em.x{background:#7a2a30}
+.ch em.n{outline:1px solid #fff}
+details{margin:0 16px 8px;color:var(--mu);font-size:12px}
+details summary{cursor:pointer;color:var(--tx);padding:8px 0}
+details p,details ul{margin:6px 0}
+details code{color:var(--tx);font-size:11px}
+footer{color:var(--mu);font-size:11px;padding:4px 16px 24px;max-width:920px}
+@media (max-width:640px){
+  .p{font-size:22px}
+  main{padding:10px;gap:10px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Over 1 / Under 8</h1>
+  <span id="st">CONNECTING</span>
+  <div id="top"><span style="color:var(--mu)">Waiting for ticks…</span></div>
+</header>
+<main id="g"></main>
+<details>
+  <summary>How the score is calculated</summary>
+  <p>Each contract is scored from how rarely its <em>losing</em> digits have printed. Over 1 loses on 0 and 1. Under 8 loses on 8 and 9. If digits are uniform, the loss rate is 0.20 and the win rate is 80%. A positive z-score means fewer losses than that base rate.</p>
+  <ul>
+    <li><code>z(n) = (0.20 − f) / sqrt(0.16 / n)</code> where <code>f</code> is the loss frequency over the last n ticks.</li>
+    <li><code>gap</code> is ticks since the last losing digit. A loss on the current tick subtracts 15. A dry spell adds <code>min(gap, 6) × 2.5</code>, capped so a long drought cannot dominate.</li>
+    <li><code>zDecay</code> is the same z-score on the last 60 ticks with exponential weights (half-life 20 ticks). Recent ticks count more than old ones. It is added at weight 4.</li>
+    <li>Regime agreement: +4 when both the 100-tick and 30-tick windows are clearly dry (z > 0.25), −4 when both are clearly wet.</li>
+    <li>Cluster penalty: −8 if 3 or more losing digits landed in the last 6 ticks.</li>
+  </ul>
+  <p><code>score = clamp(0…100, round(50 + 10·z100 + 6·z30 + min(gap,6)·2.5 − (gap==0 ? 15 : 0) + 4·zDecay + agree + cluster))</code></p>
+  <p>STRONG ≥ 72, WATCH ≥ 60, otherwise WAIT. The hit-rate only counts ticks that arrive <em>after</em> the card was already STRONG. It is a live scoreboard, not a backtest.</p>
+</details>
+<footer>
+  Live ticks from Deriv's public WebSocket. Over 1 wins on last digit 2–9, Under 8 wins on 0–7 (base rate 80% each, because 8 of 10 digits win). Digits on these synthetic indices are independent uniform draws, so no signal here can guarantee an edge. The STRONG hit-rate on each card is the real measure of whether the heuristic is doing anything. This is not financial advice. Trade at your own risk.
+</footer>
+<script>
+const APP_ID = 1089;
+const N = 100;
+const $ = (id) => document.getElementById(id);
+const SYMS = [
+  ["R_10", "Volatility 10"],
+  ["R_25", "Volatility 25"],
+  ["R_50", "Volatility 50"],
+  ["R_75", "Volatility 75"],
+  ["R_100", "Volatility 100"],
+  ["1HZ10V", "Volatility 10 (1s)"],
+  ["1HZ25V", "Volatility 25 (1s)"],
+  ["1HZ50V", "Volatility 50 (1s)"],
+  ["1HZ75V", "Volatility 75 (1s)"],
+  ["1HZ100V", "Volatility 100 (1s)"],
+  ["1HZ150V", "Volatility 150 (1s)"],
+  ["1HZ200V", "Volatility 200 (1s)"],
+  ["1HZ250V", "Volatility 250 (1s)"],
+  ["1HZ300V", "Volatility 300 (1s)"]
+];
+const S = {};
+
+function box(k, t) {
+  return `<div class="b WAIT" data-k="${k}"><small>${t}</small><b>--</b><span class="l">WAIT</span><small class="m">loading</small></div>`;
+}
+
+SYMS.forEach(([id, n]) => {
+  const d = document.createElement("div");
+  d.className = "c";
+  d.innerHTML =
+    `<div class="h"><span>${n}</span><span class="sym">${id}</span></div>` +
+    `<div class="p">--</div>` +
+    `<div class="h"><span class="ld">last digit -</span></div>` +
+    `<div class="s">${box("o", "OVER 1 · wins 2–9")}${box("u", "UNDER 8 · wins 0–7")}</div>` +
+    `<div class="bars"></div>` +
+    `<div class="lb">${[0,1,2,3,4,5,6,7,8,9].map((i) => `<span>${i}</span>`).join("")}</div>` +
+    `<div class="ch"></div>`;
+  $("g").appendChild(d);
+  S[id] = {
+    n,
+    price: null,
+    prev: null,
+    pip: 2,
+    digits: [],
+    pl: {},
+    rec: { o: [0, 0], u: [0, 0] },
+    e: {
+      p: d.querySelector(".p"),
+      ld: d.querySelector(".ld"),
+      bars: d.querySelector(".bars"),
+      ch: d.querySelector(".ch"),
+      o: d.querySelector("[data-k=o]"),
+      u: d.querySelector("[data-k=u]")
+    }
+  };
+});
+
+function lossFreq(xs, lose) {
+  if (!xs.length) return 0;
+  let c = 0;
+  for (let i = 0; i < xs.length; i++) if (lose.includes(xs[i])) c++;
+  return c / xs.length;
+}
+
+function zScore(xs, lose) {
+  const n = xs.length;
+  if (n < 2) return 0;
+  return (0.2 - lossFreq(xs, lose)) / Math.sqrt(0.16 / n);
+}
+
+/** Exponential weights, newest tick weight 1, half-life `half` ticks. */
+function zDecay(xs, lose, half) {
+  const n = xs.length;
+  if (n < 8) return 0;
+  const lam = Math.LN2 / half;
+  let sw = 0, sw2 = 0, sl = 0;
+  for (let i = 0; i < n; i++) {
+    const w = Math.exp(-lam * (n - 1 - i));
+    sw += w;
+    sw2 += w * w;
+    if (lose.includes(xs[i])) sl += w;
+  }
+  const f = sl / sw;
+  const neff = (sw * sw) / sw2;
+  return (0.2 - f) / Math.sqrt(0.16 / neff);
+}
+
+function sig(d, lose) {
+  if (d.length < 30) return null;
+  const a = d.slice(-N);
+  const b = d.slice(-30);
+  const recent = d.slice(-60);
+  const z100 = zScore(a, lose);
+  const z30 = zScore(b, lose);
+  const zd = zDecay(recent, lose, 20);
+  let gap = 0;
+  for (let i = d.length - 1; i >= 0 && !lose.includes(d[i]); i--) gap++;
+  let cluster = 0;
+  const tail = d.slice(-6);
+  for (let i = 0; i < tail.length; i++) if (lose.includes(tail[i])) cluster++;
+  const agree = z100 > 0.25 && z30 > 0.25 ? 4 : z100 < -0.25 && z30 < -0.25 ? -4 : 0;
+  const clus = cluster >= 3 ? -8 : 0;
+  const raw =
+    50 +
+    10 * z100 +
+    6 * z30 +
+    Math.min(gap, 6) * 2.5 -
+    (gap === 0 ? 15 : 0) +
+    4 * zd +
+    agree +
+    clus;
+  const sc = Math.max(0, Math.min(100, Math.round(raw)));
+  return {
+    sc,
+    gap,
+    win: Math.round((1 - lossFreq(a, lose)) * 100),
+    lab: sc >= 72 ? "STRONG" : sc >= 60 ? "WATCH" : "WAIT",
+    z100,
+    z30,
+    zd,
+    agree,
+    clus
+  };
+}
+
+function paint(k) {
+  const s = S[k];
+  const e = s.e;
+  const d = s.digits;
+  if (!d.length || s.price == null) return;
+  const ld = d[d.length - 1];
+  e.p.textContent = Number(s.price).toFixed(s.pip);
+  e.p.className = "p " + (s.prev != null && Number(s.price) < Number(s.prev) ? "d" : "u");
+  e.ld.textContent = "last digit " + ld;
+  const c = Array(10).fill(0);
+  const win = d.slice(-N);
+  for (let i = 0; i < win.length; i++) c[win[i]]++;
+  const mx = Math.max(1, ...c);
+  let bars = "";
+  for (let i = 0; i < 10; i++) {
+    const cls = (i < 2 || i > 7 ? "x" : "") + (i === ld ? " n" : "");
+    const h = Math.max(2, (c[i] / mx) * 100);
+    bars += `<i class="${cls}" style="height:${h}%" title="${i}: ${c[i]} in last ${win.length}"></i>`;
+  }
+  e.bars.innerHTML = bars;
+  const chips = d.slice(-24);
+  let ch = "";
+  for (let i = 0; i < chips.length; i++) {
+    const v = chips[i];
+    const last = i === chips.length - 1;
+    ch += `<em class="${v < 2 || v > 7 ? "x" : ""}${last ? " n" : ""}">${v}</em>`;
+  }
+  e.ch.innerHTML = ch;
+  const contracts = [["o", [0, 1]], ["u", [8, 9]]];
+  for (let ci = 0; ci < contracts.length; ci++) {
+    const key = contracts[ci][0];
+    const lose = contracts[ci][1];
+    const g = sig(d, lose);
+    const b = e[key];
+    if (!g) continue;
+    s.pl[key] = g.lab;
+    b.className = "b " + g.lab;
+    b.querySelector("b").textContent = String(g.sc);
+    b.querySelector(".l").textContent = g.lab;
+    const r = s.rec[key];
+    const hit = r[1] ? r[0] + "/" + r[1] + " (" + Math.round((r[0] / r[1]) * 100) + "%)" : "–";
+    b.querySelector(".m").textContent =
+      "gap " + g.gap + " · win@100 " + g.win + "% · STRONG hits " + hit;
+    b.title =
+      "z100 " + g.z100.toFixed(2) +
+      " · z30 " + g.z30.toFixed(2) +
+      " · zDecay " + g.zd.toFixed(2) +
+      " · agree " + g.agree +
+      " · cluster " + g.clus;
+  }
+  renderTop();
+}
+
+function renderTop() {
+  const tags = [];
+  for (const k in S) {
+    for (const x of ["o", "u"]) {
+      if (S[k].pl[x] === "STRONG") {
+        tags.push(
+          `<span class="tag">${S[k].n} · ${x === "o" ? "Over 1" : "Under 8"}</span>`
+        );
+      }
+    }
+  }
+  $("top").innerHTML = tags.join("") || '<span style="color:var(--mu)">No STRONG signals right now</span>';
+}
+
+function digitOf(quote, pip) {
+  const text = Number(quote).toFixed(pip);
+  return +text.charAt(text.length - 1);
+}
+
+function onTick(k, q, pip) {
+  const s = S[k];
+  if (!s) return;
+  if (pip != null && pip >= 0) s.pip = pip;
+  const dg = digitOf(q, s.pip);
+  for (const x of ["o", "u"]) {
+    if (s.pl[x] === "STRONG") {
+      const lose = x === "o" ? [0, 1] : [8, 9];
+      s.rec[x][1]++;
+      if (!lose.includes(dg)) s.rec[x][0]++;
+    }
+  }
+  s.prev = s.price;
+  s.price = Number(q);
+  s.digits.push(dg);
+  if (s.digits.length > 1000) s.digits.shift();
+  paint(k);
+}
+
+let ws, hb, retry = 0, lastMsg = Date.now(), opened = false, gen = 0;
+
+function st(t, c) {
+  $("st").textContent = t;
+  $("st").className = c || "";
+}
+
+function subscribeAll() {
+  SYMS.forEach(([id], i) => {
+    setTimeout(() => {
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({
+          ticks_history: id,
+          end: "latest",
+          count: 500,
+          style: "ticks",
+          subscribe: 1
+        }));
+      }
+    }, i * 150);
+  });
+}
+
+function conn() {
+  const my = ++gen;
+  if (ws && (ws.readyState === 0 || ws.readyState === 1)) {
+    try { ws.close(); } catch (e) {}
+  }
+  st(opened ? "RECONNECTING" : "CONNECTING", opened ? "off" : "wait");
+  const sock = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + APP_ID);
+  ws = sock;
+  sock.onopen = () => {
+    if (my !== gen) return;
+    retry = 0;
+    opened = true;
+    lastMsg = Date.now();
+    st("LIVE", "on");
+    subscribeAll();
+    clearInterval(hb);
+    hb = setInterval(() => {
+      if (ws && ws.readyState === 1) ws.send('{"ping":1}');
+    }, 20000);
+  };
+  sock.onmessage = (ev) => {
+    if (my !== gen) return;
+    lastMsg = Date.now();
+    let m;
+    try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.msg_type === "history" && m.history && m.echo_req) {
+      const k = m.echo_req.ticks_history;
+      const s = S[k];
+      if (!s) return;
+      s.pip = m.pip_size != null ? m.pip_size : s.pip;
+      const prices = m.history.prices || [];
+      s.digits = [];
+      for (let i = 0; i < prices.length; i++) {
+        s.digits.push(digitOf(prices[i], s.pip));
+        if (s.digits.length > 1000) s.digits.shift();
+      }
+      const l = prices.length - 1;
+      s.price = l >= 0 ? Number(prices[l]) : null;
+      s.prev = l >= 1 ? Number(prices[l - 1]) : null;
+      paint(k);
+    } else if (m.msg_type === "tick" && m.tick) {
+      onTick(m.tick.symbol, m.tick.quote, m.tick.pip_size);
+    } else if (m.error) {
+      console.warn("Deriv:", m.error.message || m.error);
+    }
+  };
+  sock.onclose = () => {
+    if (my !== gen) return;
+    clearInterval(hb);
+    st("RECONNECTING", "off");
+    const wait = Math.min(15000, 1000 * 2 ** retry);
+    retry++;
+    setTimeout(conn, wait);
+  };
+  sock.onerror = () => {
+    try { sock.close(); } catch (e) {}
+  };
+}
+
+setInterval(() => {
+  if (ws && ws.readyState === 1 && Date.now() - lastMsg > 30000) ws.close();
+}, 5000);
+
+addEventListener("online", () => {
+  retry = 0;
+  if (!ws || ws.readyState > 1) conn();
+});
+
+conn();
+</script>
+</body>
+</html>
