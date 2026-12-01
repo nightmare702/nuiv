@@ -12,7 +12,7 @@ header{position:sticky;top:0;background:#0e0e0ef2;border-bottom:1px solid var(--
 h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.01em}
 #st{font-size:12px;padding:3px 8px;border-radius:10px;background:#333;letter-spacing:.04em}
 #diag{font-size:11px;color:var(--mu);max-width:760px;overflow-wrap:anywhere}#copyLog{font:inherit;font-size:11px;color:var(--tx);background:#222;border:1px solid var(--line);border-radius:5px;padding:5px 8px;cursor:pointer}#connLog{white-space:pre-wrap;max-height:260px;overflow:auto;background:#111;padding:9px;border:1px solid var(--line);border-radius:6px;color:var(--tx);font:11px/1.5 ui-monospace,monospace}.card-error{color:var(--dn)!important}
-.on{background:#0a3d3a!important;color:var(--up)}
+.signal-meta{font-size:10px;color:var(--mu);margin-top:5px;line-height:1.45}.state-badge{display:inline-block;border:1px solid var(--line);border-radius:9px;padding:1px 6px;font-size:10px;font-weight:700}.state-ARMED{color:var(--up)}.state-FIRE{color:#111;background:var(--wa)}.state-COOLDOWN{color:var(--wa)}.trigger-strip{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;margin-top:5px}.trigger-cell{background:#222;border-radius:3px;text-align:center;padding:3px 1px;font-size:9px}.trigger-cell strong{display:block;font-size:11px}.trigger-cell small{display:block;color:var(--mu);font-size:8px}.trigger-cell.pick{outline:1px solid var(--wa)}.on{background:#0a3d3a!important;color:var(--up)}
 .off{background:#4a1a1d!important;color:var(--dn)}
 .wait{background:#3a3018!important;color:var(--wa)}
 #top{flex:1;display:flex;gap:6px;flex-wrap:wrap;font-size:12px;min-height:22px}
@@ -75,14 +75,14 @@ footer{color:var(--mu);font-size:11px;padding:4px 16px 24px;max-width:920px}
     <li>Cluster penalty: −8 if 3 or more losing digits landed in the last 6 ticks.</li>
   </ul>
   <p><code>score = clamp(0…100, round(50 + 10·z100 + 6·z30 + min(gap,6)·2.5 − (gap==0 ? 15 : 0) + 4·zDecay + agree + cluster))</code></p>
-  <p>STRONG ≥ 72, WATCH ≥ 60, otherwise WAIT. The hit-rate only counts ticks that arrive <em>after</em> the card was already STRONG. It is a live scoreboard, not a backtest.</p>
+  <p>Scores use EMA smoothing and three-tick hysteresis. Trigger results are measured only from live entries after trigger selection; historical samples select candidates but are not counted as proof.</p>
 </details>
 <details id="connectionDetails">
   <summary>Connection log</summary>
   <pre id="connLog">No connection events yet.</pre>
 </details>
 <footer>
-  Live ticks from Deriv's public WebSocket. Over 1 wins on last digit 2–9, Under 8 wins on 0–7 (base rate 80% each, because 8 of 10 digits win). Digits on these synthetic indices are independent uniform draws, so no signal here can guarantee an edge. The STRONG hit-rate on each card is the real measure of whether the heuristic is doing anything. This is not financial advice. Trade at your own risk.
+  Live ticks from Deriv's public WebSocket. Over 1 wins on last digit 2–9, Under 8 wins on 0–7 (base rate 80% each, because 8 of 10 digits win). Digits on these synthetic indices are independent uniform draws, so every next-tick win rate should hover around 80%. Triggers are unproven until CONFIRMED. Most apparent patterns here are random noise. The STRONG hit-rate on each card is the real measure of whether the heuristic is doing anything. This is not financial advice. Trade at your own risk.
 </footer>
 <script>
 const ENDPOINTS = [
@@ -124,7 +124,7 @@ SYMS.forEach(([id, n]) => {
     `<div class="s">${box("o", "OVER 1 · wins 2–9")}${box("u", "UNDER 8 · wins 0–7")}</div>` +
     `<div class="bars"></div>` +
     `<div class="lb">${[0,1,2,3,4,5,6,7,8,9].map((i) => `<span>${i}</span>`).join("")}</div>` +
-    `<div class="ch"></div>`;
+    `<div class="ch"></div>` + `<div class="signal-meta" data-meta="o"></div><div class="trigger-strip" data-strip="o"></div><div class="signal-meta" data-meta="u"></div><div class="trigger-strip" data-strip="u"></div><div class="trigger-note">Triggers are unproven until CONFIRMED. Most apparent patterns here are random noise.</div>`;
   $("g").appendChild(d);
   S[id] = {
     n,
@@ -135,11 +135,14 @@ SYMS.forEach(([id, n]) => {
     pl: {},
     error: "",
     rec: { o: [0, 0], u: [0, 0] },
+    cs: { o: newContract(), u: newContract() },
     e: {
       p: d.querySelector(".p"),
       ld: d.querySelector(".ld"),
       bars: d.querySelector(".bars"),
       ch: d.querySelector(".ch"),
+      mo: d.querySelector('[data-meta="o"]'), so: d.querySelector('[data-strip="o"]'),
+      mu: d.querySelector('[data-meta="u"]'), su: d.querySelector('[data-strip="u"]'),
       o: d.querySelector("[data-k=o]"),
       u: d.querySelector("[data-k=u]")
     }
@@ -214,98 +217,71 @@ function sig(d, lose) {
   };
 }
 
-function paint(k) {
-  const s = S[k];
-  const e = s.e;
-  const d = s.digits;
-  if (s.error) return;
-  if (!d.length || s.price == null) return;
-  const ld = d[d.length - 1];
-  e.p.textContent = Number(s.price).toFixed(s.pip);
-  e.p.className = "p " + (s.prev != null && Number(s.price) < Number(s.prev) ? "d" : "u");
-  e.ld.textContent = "last digit " + ld;
-  const c = Array(10).fill(0);
-  const win = d.slice(-N);
-  for (let i = 0; i < win.length; i++) c[win[i]]++;
-  const mx = Math.max(1, ...c);
-  let bars = "";
-  for (let i = 0; i < 10; i++) {
-    const cls = (i < 2 || i > 7 ? "x" : "") + (i === ld ? " n" : "");
-    const h = Math.max(2, (c[i] / mx) * 100);
-    bars += `<i class="${cls}" style="height:${h}%" title="${i}: ${c[i]} in last ${win.length}"></i>`;
-  }
-  e.bars.innerHTML = bars;
-  const chips = d.slice(-24);
-  let ch = "";
-  for (let i = 0; i < chips.length; i++) {
-    const v = chips[i];
-    const last = i === chips.length - 1;
-    ch += `<em class="${v < 2 || v > 7 ? "x" : ""}${last ? " n" : ""}">${v}</em>`;
-  }
-  e.ch.innerHTML = ch;
-  const contracts = [["o", [0, 1]], ["u", [8, 9]]];
-  for (let ci = 0; ci < contracts.length; ci++) {
-    const key = contracts[ci][0];
-    const lose = contracts[ci][1];
-    const g = sig(d, lose);
-    const b = e[key];
-    if (!g) continue;
-    s.pl[key] = g.lab;
-    b.className = "b " + g.lab;
-    b.querySelector("b").textContent = String(g.sc);
-    b.querySelector(".l").textContent = g.lab;
-    const r = s.rec[key];
-    const hit = r[1] ? r[0] + "/" + r[1] + " (" + Math.round((r[0] / r[1]) * 100) + "%)" : "–";
-    b.querySelector(".m").textContent =
-      "gap " + g.gap + " · win@100 " + g.win + "% · STRONG hits " + hit;
-    b.title =
-      "z100 " + g.z100.toFixed(2) +
-      " · z30 " + g.z30.toFixed(2) +
-      " · zDecay " + g.zd.toFixed(2) +
-      " · agree " + g.agree +
-      " · cluster " + g.clus;
-  }
-  renderTop();
+
+function newContract(){return {ema:null,label:"WAIT",ticks:0,lastChange:-99,inStrong:0,outStrong:0,inWatch:0,outWatch:0,trigger:null,lock:0,live:Array.from({length:10},()=>({n:0,w:0,pending:false})),control:{n:0,w:0,pending:false},machine:"WAIT",cool:0,fire:0};}
+function wilson(w,n){if(!n)return {lo:0,hi:1};const z=1.96,p=w/n,z2=z*z,den=1+z2/n,center=(p+z2/(2*n))/den,margin=z*Math.sqrt((p*(1-p)+z2/(4*n))/n)/den;return {lo:Math.max(0,center-margin),hi:Math.min(1,center+margin)};}
+function candidateCounts(d,lose){const a=Array.from({length:10},()=>({n:0,w:0}));for(let i=Math.max(0,d.length-1000);i<d.length-1;i++){a[d[i]].n++;if(!lose.includes(d[i+1]))a[d[i]].w++;}return a;}
+function chooseTrigger(cs,d,lose){const a=candidateCounts(d,lose);let best=null,score=-1;for(let i=0;i<10;i++){if(a[i].n<30)continue;const lo=wilson(a[i].w,a[i].n).lo;if(lo>score){score=lo;best=i;}}cs.trigger=best;cs.lock=200;}
+function triggerStatus(x){if(x.n<300)return "UNCONFIRMED";return wilson(x.w,x.n).lo>.8?"CONFIRMED":"NO EDGE";}
+function updateSignal(s,key,lose,digit){
+ const cs=s.cs[key],g=sig(s.digits,lose);cs.ticks++;
+ if(!g)return;
+ cs.ema=cs.ema===null?g.sc:.2*g.sc+.8*cs.ema;
+ const v=cs.ema;cs.inStrong=v>=72?cs.inStrong+1:0;cs.outStrong=v<62?cs.outStrong+1:0;cs.inWatch=v>=60?cs.inWatch+1:0;cs.outWatch=v<52?cs.outWatch+1:0;
+ const lost=lose.includes(digit);
+ if(lost){cs.label="WAIT";cs.lastChange=cs.ticks;cs.machine="COOLDOWN";cs.cool=3;cs.fire=0;cs.inStrong=cs.outStrong=cs.inWatch=cs.outWatch=0;return;}
+ if(cs.ticks-cs.lastChange>=3){let next=cs.label;if(cs.label==="STRONG"){if(cs.outStrong>=3)next=v>=60?"WATCH":"WAIT";}else if(cs.label==="WATCH"){if(cs.inStrong>=3)next="STRONG";else if(cs.outWatch>=3)next="WAIT";}else{if(cs.inStrong>=3)next="STRONG";else if(cs.inWatch>=3)next="WATCH";}if(next!==cs.label){cs.label=next;cs.lastChange=cs.ticks;}}
+}
+function updateEntry(s,key,lose,digit){
+ const cs=s.cs[key],tr=cs.trigger;
+ if(tr!==null&&cs.live[tr].pending){const x=cs.live[tr];x.pending=false;x.n++;if(!lose.includes(digit))x.w++;}
+ if(cs.control.pending){cs.control.pending=false;cs.control.n++;if(!lose.includes(digit))cs.control.w++;}
+ if(cs.lock>0)cs.lock--;
+ if(cs.trigger===null||cs.lock===0)chooseTrigger(cs,s.digits,lose);
+ if(lose.includes(digit)){cs.machine="COOLDOWN";cs.cool=3;cs.fire=0;return;}
+ if(cs.machine==="FIRE"){cs.machine="COOLDOWN";cs.cool=3;cs.fire=0;}
+ else if(cs.machine==="COOLDOWN"){cs.cool=Math.max(0,cs.cool-1);if(!cs.cool)cs.machine=cs.label==="STRONG"?"ARMED":"WAIT";}
+ else if(cs.machine==="WAIT"&&cs.label==="STRONG")cs.machine="ARMED";
+ else if(cs.machine==="ARMED"&&cs.label!=="STRONG")cs.machine="WAIT";
+ if(cs.machine==="ARMED"&&tr!==null&&digit===tr){cs.machine="FIRE";cs.fire=1;cs.live[tr].pending=true;}
+ let freq=0;for(let i=0;i<s.digits.length;i++)if(s.digits[i]===tr)freq++;
+ freq=s.digits.length?freq/s.digits.length:.1;
+ if(tr!==null&&Math.random()<freq)cs.control.pending=true;
+}
+function renderTrigger(s,key,lose){
+ const cs=s.cs[key],meta=key==="o"?s.e.mo:s.e.mu,strip=key==="o"?s.e.so:s.e.su;
+ const tr=cs.trigger,x=tr===null?{n:0,w:0}:cs.live[tr],ci=wilson(x.w,x.n),ctrl=cs.control;
+ const status=tr===null?"NO CANDIDATE":triggerStatus(x);
+ const pct=x.n?(100*x.w/x.n).toFixed(1)+"%":"—";
+ const cp=ctrl.n?(100*ctrl.w/ctrl.n).toFixed(1)+"%":"—";
+ meta.innerHTML="<b>Entry:</b> <span class='state-badge'>"+cs.machine+"</span> · "+(tr===null?"No eligible trigger":("Trigger digit "+tr+" (unconfirmed) · "+status+" · live "+x.n+" trades / "+x.w+" wins ("+pct+") · Wilson 95% "+(ci.lo*100).toFixed(1)+"–"+(ci.hi*100).toFixed(1)+"% · random control "+cp+" ("+ctrl.n+")"));
+ const counts=candidateCounts(s.digits,lose);
+ strip.innerHTML=counts.map((v,i)=>"<span class='trigger-cell "+(i===tr?"pick":"")+"' title='wins/n: "+v.w+"/"+v.n+"'><strong>"+i+"</strong>"+(v.n?(100*v.w/v.n).toFixed(0)+"%":"—")+"<small>n="+v.n+"</small></span>").join("");
 }
 
-function renderTop() {
-  const tags = [];
-  for (const k in S) {
-    for (const x of ["o", "u"]) {
-      if (S[k].pl[x] === "STRONG") {
-        tags.push(
-          `<span class="tag">${S[k].n} · ${x === "o" ? "Over 1" : "Under 8"}</span>`
-        );
-      }
-    }
-  }
-  $("top").innerHTML = tags.join("") || '<span style="color:var(--mu)">No STRONG signals right now</span>';
+function paint(k){
+ const s=S[k],e=s.e,d=s.digits;if(s.error||!d.length||s.price==null)return;
+ const ld=d[d.length-1];e.p.textContent=Number(s.price).toFixed(s.pip);e.p.className="p "+(s.prev!=null&&Number(s.price)<Number(s.prev)?"d":"u");e.ld.textContent="last digit "+ld;
+ const c=Array(10).fill(0),win=d.slice(-N);for(const v of win)c[v]++;const mx=Math.max(1,...c);
+ e.bars.innerHTML=c.map((v,i)=>"<i class='"+((i<2||i>7)?"x ":"")+(i===ld?"n":"")+"' style='height:"+Math.max(2,v/mx*100)+"%' title='"+i+": "+v+"'></i>").join("");
+ e.ch.innerHTML=d.slice(-24).map((v,i,a)=>"<em class='"+((v<2||v>7)?"x ":"")+(i===a.length-1?"n":"")+"'>"+v+"</em>").join("");
+ for(const [key,lose] of [["o",[0,1]],["u",[8,9]]]){
+  const cs=s.cs[key],g=sig(d,lose),b=e[key];if(!g)continue;
+  s.pl[key]=cs.label;b.className="b "+cs.label;b.querySelector("b").textContent=String(Math.round(cs.ema));b.querySelector(".l").textContent=cs.label;
+  const r=s.rec[key],hit=r[1]?r[0]+"/"+r[1]+" ("+Math.round(r[0]/r[1]*100)+"%)":"—";
+  b.querySelector(".m").textContent="gap "+g.gap+" · win@100 "+g.win+"% · STRONG hits "+hit;
+  b.title="EMA "+cs.ema.toFixed(1)+" · z100 "+g.z100.toFixed(2)+" · z30 "+g.z30.toFixed(2);
+  renderTrigger(s,key,lose);
+ }
+ renderTop();
 }
-
+function renderTop(){const tags=[];for(const k in S)for(const x of ["o","u"]){const cs=S[k].cs[x];if(cs.machine==="FIRE"&&cs.fire===1)tags.push("<span class='tag'>"+S[k].n+" | "+(x==="o"?"Over 1":"Under 8")+" | enter now</span>");} $("top").innerHTML=tags.join("")||'<span style="color:var(--mu)">No entry triggers right now</span>';}
 function digitOf(quote, pip) {
   const text = Number(quote).toFixed(pip);
   return +text.charAt(text.length - 1);
 }
 
-function onTick(k, q, pip) {
-  const s = S[k];
-  if (!s) return;
-  if (pip != null && pip >= 0) s.pip = pip;
-  const dg = digitOf(q, s.pip);
-  for (const x of ["o", "u"]) {
-    if (s.pl[x] === "STRONG") {
-      const lose = x === "o" ? [0, 1] : [8, 9];
-      s.rec[x][1]++;
-      if (!lose.includes(dg)) s.rec[x][0]++;
-    }
-  }
-  s.prev = s.price;
-  s.price = Number(q);
-  s.digits.push(dg);
-  if (s.digits.length > 1000) s.digits.shift();
-  paint(k);
-}
-
+function onTick(k,q,pip){const s=S[k];if(!s)return;if(pip!=null&&pip>=0)s.pip=pip;const dg=digitOf(q,s.pip);for(const key of ["o","u"]){if(s.pl[key]==="STRONG"){const lose=key==="o"?[0,1]:[8,9];s.rec[key][1]++;if(!lose.includes(dg))s.rec[key][0]++;}}s.prev=s.price;s.price=Number(q);s.digits.push(dg);if(s.digits.length>1000)s.digits.shift();for(const [key,lose] of [["o",[0,1]],["u",[8,9]]]){updateSignal(s,key,lose,dg);updateEntry(s,key,lose,dg);}paint(k);}
 let ws, hb, retry = 0, lastMsg = 0, gen = 0;
 const reqSym = {};
 let nextReq = 1;
