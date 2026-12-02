@@ -1,53 +1,32 @@
-# Code Pulse Mirror
+# NUIV — Intelligent Multi-Model AI Workspace
 
-A QR-paired phone-camera mirror for desktop browsers.
+NUIV is a browser-based AI workspace for model-backed chat, multi-model comparison, editable user memory, and lightweight task planning.
 
-## What it does
-- The desktop page creates a one-time pairing link and QR code.
-- Scan it with a phone, open the link, and tap **Start phone camera**.
-- The phone camera streams to the desktop over WebRTC.
-- Phone controls send mirror effects, zoom, and horizontal flip to the desktop.
+## Live app
+https://nightmare702.github.io/nuiv/
 
-## Run it
-1. Publish this repository with GitHub Pages (Settings → Pages → Deploy from a branch → `main` / `/(root)`).
-2. Open the HTTPS Pages URL on your computer.
-3. Scan the QR code with your phone and open the link.
-4. Allow camera access and keep the phone page open.
+## Start using it
+1. Open **Workspace settings**.
+2. Create an API key at https://openrouter.ai/keys.
+3. Paste the key and choose **Save key & load models**.
+4. Choose a model, then start a conversation.
+5. Open **Compare models** to send the same prompt to three models.
 
-## Technical notes
-- Static frontend: no app server or database is required for this prototype.
-- Video travels peer-to-peer using WebRTC via PeerJS.
-- PeerJS's public cloud signaling server is used to establish the peer connection. It is a third-party service, not operated by Code Pulse.
-- Some networks block direct peer-to-peer connections. In that case the connection may fail; a production version should use a managed TURN relay.
-- Camera access requires HTTPS (or localhost) and explicit browser permission.
-- The page does not record or upload video to an application storage bucket. Network routing depends on the WebRTC connection and may use a relay if one is configured.
-- External browser libraries are loaded from public CDNs.
+OpenRouter provides a live catalogue of supported models, including models from OpenAI, Anthropic, Google, DeepSeek and other providers. Model availability, pricing and context limits are determined by the provider. Requests may incur charges.
 
-## Privacy and safety
-Anyone with the active QR link can attempt to join the session, so only scan/share it with someone you trust. The desktop checks a random session key before accepting a call. Refresh the desktop page to rotate the pairing key and peer ID.
+## Current features
+- Responsive dark workspace UI.
+- Live OpenRouter model catalogue and model selection.
+- Multi-turn model-backed conversations.
+- Three-model side-by-side comparison.
+- General, deep-reasoning, planning and software-engineering prompt modes.
+- Browser-local conversation history, editable memory notes and task board.
+- API key is not included in source code or Git commits.
 
+## Security and limitations
+This is a static GitHub Pages application. The API key is stored in the current browser's local storage and requests go directly to OpenRouter. This is suitable for a personal prototype on a trusted device, not a shared or managed device. Anyone with access to the browser profile may be able to use the saved key. For production use, implement a server-side API with authentication, rate limits, encrypted secret storage and per-user authorization.
 
-## NUIV Intelligent AI Assistant
+Memory and conversations are browser-local; they do not sync between devices. The task board is a local checklist, not an autonomous agent executor. NUIV does not currently access your computer, files, email, accounts or execute external actions.
 
-The multi-model assistant lives in `/assistant/` so it does not overwrite the existing root experience.
-
-After GitHub Pages publishes the main branch, open:
-
-`https://nightmare702.github.io/nuiv/assistant/`
-
-### Connect models
-1. Open **Model & API settings**.
-2. Create an OpenRouter API key at https://openrouter.ai/keys.
-3. Paste the key into the assistant and save it.
-4. Select a model from the live catalogue, or use Auto.
-5. Use **Compare models** to send one prompt to several provider families.
-
-The assistant supports models available through OpenRouter, including OpenAI, Anthropic, Google, DeepSeek and others. A real provider request requires a valid key and may incur charges. The key is saved in this browser's local storage and is never committed to this repository. Do not use this on a shared device.
-
-### Current assistant scope
-- Working model-backed chat and provider/model selection.
-- Multi-model comparison.
-- Browser-local conversation history and editable memory.
-- Planning mode and approval-first design.
-- No arbitrary computer, filesystem, email, or account actions are enabled yet.
-- The assistant is a static GitHub Pages app; model requests go directly from the browser to OpenRouter. For production-grade secret isolation, move requests behind a server-side API before using it on shared/public devices.
+## Development
+No build step is required. The app uses plain HTML, CSS and JavaScript and can be hosted on GitHub Pages from the repository root.
