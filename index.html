@@ -38,6 +38,27 @@
 .inspector-stat b{display:block;font-size:15px;margin-top:5px}
 .inspector-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:760px){.building{transform:perspective(1000px) rotateX(10deg) scale(.98);padding:7px;gap:6px}.room{height:165px}.roomhead{font-size:8px}.room-label{font-size:6px}}
+
+/* ACTIVE STAFF ROUTINES & HAND-OFF ANIMATIONS */
+.worker .prop{position:absolute;z-index:5;top:9px;left:10px;width:8px;height:9px;border-radius:1px;background:#e7d7a6;border:1px solid #776747;box-shadow:1px 2px 1px #3343}
+.worker.carry-box .prop{width:9px;height:8px;top:12px;left:9px;background:repeating-linear-gradient(90deg,#b47d4f 0 3px,#d2a16d 3px 5px)}
+.worker.carry-file .prop{width:7px;height:10px;top:8px;left:10px;background:#d9e1d2;border-color:#788878}
+.worker.operator .arm{animation:operate .8s ease-in-out infinite alternate}
+@keyframes operate{to{transform:rotate(-48deg)}}
+.meeting:after{content:"";position:absolute;inset:-7px;border:1px dashed #e9e0b5;border-radius:50%;animation:meetingPulse 3s ease-in-out infinite}
+@keyframes meetingPulse{50%{transform:scale(1.13);opacity:.25}}
+.machine{animation:machinePulse 1.2s ease-in-out infinite alternate}
+@keyframes machinePulse{to{filter:brightness(1.25);box-shadow:0 4px 0 #4b5b46,0 0 10px #d9e4a766}}
+.room .screen{position:absolute;right:13%;top:43%;width:17px;height:13px;background:#34554b;border:2px solid #d7d5b0;border-radius:2px;box-shadow:0 3px 0 #79664e}
+.room .screen:after{content:"";position:absolute;left:5px;bottom:-5px;width:4px;height:4px;background:#655b47}
+.room .paper-stack{position:absolute;left:17%;top:65%;width:17px;height:7px;background:#e6e2c9;border:1px solid #a49c7d;box-shadow:2px -3px #c9c7b0,4px -6px #e6e2c9}
+.room .customer-counter{position:absolute;left:36%;top:60%;width:34%;height:15px;background:#a67c58;border:1px solid #70563d;box-shadow:0 3px #604a37}
+.room .van{position:absolute;z-index:4;left:-12%;bottom:18%;width:28px;height:13px;border-radius:3px 4px 2px 2px;background:#e6e4c8;border:2px solid #4c624e;animation:vanRoute 14s linear infinite}
+.room .van:before{content:"";position:absolute;left:5px;top:-5px;width:13px;height:6px;background:#c4d6c5;border:1px solid #526a56}
+.room .van:after{content:"";position:absolute;left:3px;bottom:-5px;width:6px;height:6px;border-radius:50%;background:#27382e;box-shadow:16px 0 #27382e}
+@keyframes vanRoute{0%{left:-12%}100%{left:112%}}
+.route-agent .held{position:absolute;top:11px;left:10px;width:7px;height:8px;background:#e4d4a4;border:1px solid #776747}
+.route-agent.box .held{background:#b47d4f}
 </style></head><body><div class="shell">
 <header class="topbar"><div class="brand"><div class="brandmark">N</div><div class="brandname">NORTHSTAR GROUP<small>BUSINESS EMPIRE SIMULATOR</small></div></div><div class="topright"><span class="location">NAIROBI · KENYA</span><span class="live"><i class="dot"></i><span id="liveLabel">OPERATIONS LIVE</span></span><span class="location" id="clock">DAY 01 · 08:00</span></div></header>
 <section class="intro"><div><div class="eyebrow">HEAD OFFICE / INDUSTRIAL AREA</div><h1>Company operations</h1><p>Eight departments. One company. Watch the working day unfold across the headquarters, follow the flow of orders and make the decisions that shape your business.</p></div><div class="controls"><button class="btn quiet" id="pause">Ⅱ Pause</button><button class="btn" id="speed">Speed · 1×</button><button class="btn primary" id="nextDay">Start next day →</button></div></section>
@@ -62,16 +83,18 @@ var products=[{name:'Office supplies bundle',price:2400,cost:1350,stock:48},{nam
 var cash=250000,revenue=0,expenses=0,day=1,hour=8,minute=0,staff=12,morale=82,reputation=50,deliveries=0,orders=0,paused=false,speed=1,tab='departments',ticks=0,events=[];
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(function(){$('toast').classList.remove('show')},1900)}
 function addEvent(icon,msg){events.unshift({icon:icon,msg:msg,time:String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0')});events=events.slice(0,12);$('feed').innerHTML=events.map(function(e){return '<div class="feeditem"><span class="feedicon">'+e.icon+'</span><div>'+e.msg+'<time>DAY '+day+' · '+e.time+'</time></div></div>'}).join('')}
-function worker(i,j){var shirts=['#52785d','#8a6750','#526f83','#8b7952'];var skins=['#80573f','#a87354','#684936','#b9815c'];return '<span class="worker '+(j%2?'alt':'')+'" style="--x:'+(12+(j*21)%70)+'%;--y:'+(51+(j%2)*19)+'%;--duration:'+(3.4+j*.8)+'s;--delay:-'+(j*.9)+'s;--shirt:'+shirts[(i+j)%4]+';--skin:'+skins[(i+j)%4]+'"><i class="head"></i><i class="torso"></i><i class="arm"></i><i class="legs"></i></span>'}
+function worker(i,j,d){var shirts=['#52785d','#8a6750','#526f83','#8b7952'];var skins=['#80573f','#a87354','#684936','#b9815c'];var mode=d.id==='warehouse'||d.id==='logistics'?'carry-box':d.id==='finance'||d.id==='hr'||d.id==='management'?'carry-file':d.id==='production'?'operator':'';return '<span class="worker '+(j%2?'alt ':'')+mode+'" style="--x:'+(12+(j*21)%70)+'%;--y:'+(51+(j%2)*19)+'%;--duration:'+(3.4+j*.8)+'s;--delay:-'+(j*.9)+'s;--shirt:'+shirts[(i+j)%4]+';--skin:'+skins[(i+j)%4]+'"><i class="head"></i><i class="torso"></i><i class="arm"></i><i class="legs"></i>'+(mode?'<i class="prop"></i>':'')+'</span>'}
 function scene(d,i){
 var furniture='';
 if(d.scene==='meeting')furniture='<div class="meeting"></div><i class="chair c1"></i><i class="chair c2"></i><i class="chair c3"></i><i class="chair c4"></i><span class="plant">♧</span>';
 else if(d.scene==='factory')furniture='<div class="machine"></div><div class="conveyor"></div><i class="parcel" style="--px:14%;--delay:-1s"></i><i class="parcel" style="--px:42%;--delay:-3s"></i><i class="parcel" style="--px:67%;--delay:-4s"></i><span class="plant">⚙</span>';
-else if(d.scene==='warehouse')furniture='<div class="rack"></div><div class="rack" style="left:39%;height:48px"></div><span class="forklift">▰</span>';
-else furniture='<div class="desk"></div><div class="desk d2"></div><div class="desk d3"></div><span class="plant">♧</span>';
-return '<article class="room"><div class="window"></div><div class="roomhead"><span>'+d.name+'</span><span>'+d.staff+' STAFF</span></div>'+furniture+Array.from({length:Math.min(d.staff,4)},function(_,j){return worker(i,j)}).join('')+'<div class="room-label">'+d.task+'</div></article>'
+else if(d.scene==='warehouse')furniture='<div class="rack"></div><div class="rack" style="left:39%;height:48px"></div><span class="forklift">▰</span>'+(d.id==='logistics'?'<span class="van"></span>':'');
+else if(d.id==='sales')furniture='<div class="desk"></div><div class="desk d2"></div><div class="customer-counter"></div><span class="screen"></span>';
+else if(d.id==='finance'||d.id==='hr')furniture='<div class="desk"></div><div class="desk d2"></div><div class="paper-stack"></div><span class="screen"></span>';
+else furniture='<div class="desk"></div><div class="desk d2"></div><div class="desk d3"></div><span class="screen"></span><span class="plant">♧</span>';
+return '<article class="room"><div class="window"></div><div class="roomhead"><span>'+d.name+'</span><span>'+d.staff+' STAFF</span></div>'+furniture+Array.from({length:Math.min(d.staff,4)},function(_,j){return worker(i,j,d)}).join('')+'<div class="room-label">'+d.task+'</div></article>'
 }
-function renderBuilding(){$('building').innerHTML=depts.map(function(d,i){return scene(d,i).replace('<article class="room">','<article class="room" data-room="'+d.id+'">')}).join('')+'<div class="building-route"><span class="route-agent a"><i></i></span><span class="route-agent b"><i></i></span><span class="route-agent c"><i></i></span></div>';$('floorStaff').textContent=staff+' STAFF PRESENT';$('deliveries').textContent=deliveries+' DELIVERIES TODAY'}
+function renderBuilding(){$('building').innerHTML=depts.map(function(d,i){return scene(d,i).replace('<article class="room">','<article class="room" data-room="'+d.id+'">')}).join('')+'<div class="building-route"><span class="route-agent a"><i></i><b class="held"></b></span><span class="route-agent b box"><i></i><b class="held"></b></span><span class="route-agent c"><i></i><b class="held"></b></span></div>';$('floorStaff').textContent=staff+' STAFF PRESENT';$('deliveries').textContent=deliveries+' DELIVERIES TODAY'}
 function renderAccounts(){var rows=[['Sales collected',money(revenue)],['Operating costs',money(expenses)],['Net trading result',money(revenue-expenses)],['Inventory at cost',money(products.reduce(function(a,p){return a+p.cost*p.stock},0))],['Available cash',money(cash)]];$('accounts').innerHTML=rows.map(function(r,i){return '<div class="cashrow"><span>'+r[0]+'</span><b class="'+(i===2&&revenue-expenses>=0?'positive':'')+'">'+r[1]+'</b></div>'}).join('')}
 function renderStats(){$('cash').textContent=money(cash);$('revenue').textContent=money(revenue);$('expenses').textContent=money(expenses);$('staff').textContent=staff;$('morale').textContent='Staff morale · '+morale+'%';$('reputation').textContent=reputation+' / 100';$('clock').textContent='DAY '+String(day).padStart(2,'0')+' · '+String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0');$('status').textContent=cash<30000?'CASH FLOW UNDER PRESSURE':morale<45?'STAFF MORALE LOW':'SHIFT IN PROGRESS'}
 function renderLower(){
@@ -93,7 +116,16 @@ depts.forEach(function(d){d.activity=Math.max(22,Math.min(98,d.activity+Math.rou
 if(Math.random()<.36){var p=products[Math.floor(Math.random()*products.length)];if(p.stock>0){var q=Math.min(p.stock,1+Math.floor(Math.random()*3)),sale=q*p.price;p.stock-=q;revenue+=sale;cash+=sale;orders++;if(Math.random()<.65){deliveries++;addEvent('↗',q+' × '+p.name+' sold and passed to dispatch. Customer payment: '+money(sale)+'.')}else addEvent('▤',q+' × '+p.name+' order processed. Revenue: '+money(sale)+'.')}else{reputation=Math.max(0,reputation-1);addEvent('!',p.name+' is out of stock. A customer order could not be fulfilled.')}}
 if(ticks%12===0){var wage=staff*220;expenses+=wage;cash-=wage;addEvent('KSh','Staff shift payment recorded: '+money(wage)+'.')}
 if(ticks%19===0){expenses+=2600;cash-=2600;addEvent('⌂','Office utilities and operating costs posted: KSh 2,600.')}
-if(ticks%25===0){var ev=[['▦','Warehouse checked a supplier delivery against the purchase order.'],['◉','HR completed staff check-ins. Team morale is '+morale+'%.'],['↗','Marketing reviewed customer response and campaign reach.'],['≡','Finance reconciled the latest customer receipts.'],['⇢','Dispatch confirmed an outgoing delivery route.']][Math.floor(Math.random()*5)];addEvent(ev[0],ev[1])}
+if(ticks%18===0){var routines=[
+['management',['Reviewing department performance','Approving the weekly operating plan','Meeting with department supervisors']],
+['sales',['Following up a new customer enquiry','Preparing a customer quotation','Confirming a bulk customer order']],
+['finance',['Reconciling supplier invoices','Updating the cash-flow forecast','Checking incoming customer payments']],
+['hr',['Scheduling staff training','Checking attendance and shift cover','Reviewing employee performance']],
+['marketing',['Designing a new product promotion','Reviewing campaign engagement','Preparing social media content']],
+['production',['Running the assembly line','Inspecting finished product quality','Packing completed customer orders']],
+['warehouse',['Receiving supplier stock','Picking items for a customer order','Checking warehouse inventory']],
+['logistics',['Planning delivery routes','Loading the company van','Confirming proof of delivery']]
+];var routine=routines[Math.floor(Math.random()*routines.length)],d=depts.find(function(x){return x.id===routine[0]});d.task=routine[1][Math.floor(Math.random()*routine[1].length)];addEvent('↻',d.name+': '+d.task.toLowerCase()+'.')}
 if(Math.random()<.012)morale=Math.max(25,morale-1);renderStats();renderAccounts();renderBuilding()
 }
 $('pause').onclick=function(){paused=!paused;$('pause').textContent=paused?'▶ Resume':'Ⅱ Pause';$('liveLabel').textContent=paused?'SIMULATION PAUSED':'OPERATIONS LIVE'};
