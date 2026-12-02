@@ -16,7 +16,7 @@ h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.01em}
 .off{background:#4a1a1d!important;color:var(--dn)}
 .wait{background:#3a3018!important;color:var(--wa)}
 #top{flex:1;display:flex;gap:6px;flex-wrap:wrap;font-size:12px;min-height:22px}
-#scanBtn{background:var(--up);color:#061716;border:0;border-radius:6px;padding:8px 13px;font-weight:750;cursor:pointer}
+#scanBtn{background:var(--up);color:#061716;border:0;border-radius:7px;padding:11px 18px;font-size:14px;font-weight:850;cursor:pointer;min-height:42px}#scannerBar{margin:12px 14px 0;padding:12px;background:#172322;border:1px solid var(--up);border-radius:9px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}#scanResult{font-size:13px;min-width:190px;color:var(--tx)}
 #scanResult{font-size:12px;min-width:190px}
 .scan-best{border:2px solid var(--up)!important;box-shadow:0 0 0 2px #00a79e22,0 0 16px #00a79e33!important}
 .tag{background:#0a3d3a;color:var(--up);padding:3px 8px;border-radius:10px}
@@ -80,11 +80,10 @@ main{grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:10px
 <header>
   <h1>Over 1 / Under 8</h1>
   <span id="st">CONNECTING</span>
-  <button id="scanBtn" type="button">SCAN EVEN / ODD</button>
-  <span id="scanResult">Ready to scan</span>
   <span id="diag"></span>
   <div id="top"><span style="color:var(--mu)">Waiting for ticks…</span></div>
 </header>
+<section id="scannerBar"><button id="scanBtn" type="button">SCAN EVEN / ODD</button><strong id="scanResult">Ready to scan</strong></section>
 <main id="g"></main>
 <details>
   <summary>How the score is calculated</summary>
