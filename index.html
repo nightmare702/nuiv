@@ -16,6 +16,9 @@ h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.01em}
 .off{background:#4a1a1d!important;color:var(--dn)}
 .wait{background:#3a3018!important;color:var(--wa)}
 #top{flex:1;display:flex;gap:6px;flex-wrap:wrap;font-size:12px;min-height:22px}
+#scanBtn{background:var(--up);color:#061716;border:0;border-radius:6px;padding:8px 13px;font-weight:750;cursor:pointer}
+#scanResult{font-size:12px;min-width:190px}
+.scan-best{border:2px solid var(--up)!important;box-shadow:0 0 0 2px #00a79e22,0 0 16px #00a79e33!important}
 .tag{background:#0a3d3a;color:var(--up);padding:3px 8px;border-radius:10px}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:14px}
 .c{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
@@ -77,6 +80,8 @@ main{grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:10px
 <header>
   <h1>Over 1 / Under 8</h1>
   <span id="st">CONNECTING</span>
+  <button id="scanBtn" type="button">SCAN EVEN / ODD</button>
+  <span id="scanResult">Ready to scan</span>
   <span id="diag"></span>
   <div id="top"><span style="color:var(--mu)">Waiting for ticks…</span></div>
 </header>
@@ -263,6 +268,30 @@ function sig(d, lose) {
   };
 }
 
+let scanPick=null, scanTimer=null;
+function clearScanHighlight(){document.querySelectorAll(".scan-best").forEach(x=>x.classList.remove("scan-best"));}
+function updateScan(){
+ clearScanHighlight();
+ if(!scanPick){$("scanResult").textContent="Ready to scan";return;}
+ const left=Math.max(0,Math.ceil((scanPick.until-Date.now())/1000));
+ if(left<=0){scanPick=null;clearInterval(scanTimer);$("scanResult").textContent="Expired · scan again";return;}
+ const s=S[scanPick.symbol];if(s)s.e[scanPick.key].classList.add("scan-best");
+ $("scanResult").textContent=scanPick.name+" · "+scanPick.side+" · loss risk "+scanPick.risk+"% · "+left+"s";
+}
+function scanParity(){
+ const picks=[];
+ for(const symbol of Object.keys(S)){const s=S[symbol];if(s.digits.length<30)continue;
+  for(const key of ["ev","od"]){const net=s.nn[key];if(net.samples<200)continue;
+   const risk=nnForward(net,nnFeatures(s.digits,nnLossDigits(key))).p;
+   if(risk<.5)picks.push({symbol,key,name:s.n,side:key==="ev"?"EVEN":"ODD",risk:Math.round(risk*100),samples:net.samples});
+  }
+ }
+ if(!picks.length){scanPick=null;clearInterval(scanTimer);clearScanHighlight();$("scanResult").textContent="No qualified signal";return;}
+ picks.sort((a,b)=>a.risk-b.risk);scanPick={...picks[0],until:Date.now()+7000};
+ clearInterval(scanTimer);updateScan();scanTimer=setInterval(updateScan,200);
+}
+$("scanBtn").addEventListener("click",scanParity);
+
 function paint(k) {
   const s = S[k];
   const e = s.e;
@@ -328,6 +357,7 @@ function paint(k) {
     b.querySelector(".pattern").textContent=patternSummary(d);
   }
   renderTop();
+  updateScan();
 }
 
 function renderTop() {
