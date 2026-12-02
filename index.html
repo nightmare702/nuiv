@@ -54,7 +54,7 @@
   <section class="panel phone-card">
     <div class="phone-title"><div class="eyebrow">REMOTE MIRROR CONTROL</div><h1>You're connected<br><span style="color:var(--cyan)">to your mirror.</span></h1><p>Start your camera to send a live reflection to the computer screen.</p></div>
     <video id="phonePreview" class="phone-preview" autoplay playsinline muted></video>
-    <div class="actions"><button class="btn primary" id="startCameraBtn" style="flex:1">Start phone camera</button><button class="btn ghost" id="stopCameraBtn" disabled>Stop</button></div>
+    <div class="actions"><button class="btn primary" id="startCameraBtn" style="flex:1">Start phone camera</button><button class="btn primary" id="shareScreenBtn" style="flex:1">Mirror phone screen</button><button class="btn ghost" id="stopCameraBtn" disabled>Stop</button></div><p class="hint" style="margin-top:10px">Screen mirroring asks your phone for screen-broadcast permission. If your browser or phone does not support screen capture, use the camera mirror instead.</p>
     <div class="control-group"><div class="control-label"><span>Mirror effects</span><span class="eyebrow">LIVE</span></div><div class="effects">
       <button class="effect-btn active" data-effect="none">Natural</button><button class="effect-btn" data-effect="mono">Mono</button><button class="effect-btn" data-effect="warm">Warm</button><button class="effect-btn" data-effect="neon">Neon</button><button class="effect-btn" data-effect="cool">Cool</button><button class="effect-btn" data-effect="glitch">Glitch</button>
     </div></div>
@@ -154,11 +154,42 @@
       $('senderStatus').classList.add('error'); $('startCameraBtn').disabled=false;
     }
   }
+  async function startPhoneScreenShare() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      $('senderStatus').textContent='This phone/browser does not support browser screen sharing. Try a supported Android browser, or continue with the camera mirror.';
+      $('senderStatus').classList.add('error'); return;
+    }
+    stopPhoneCamera();
+    $('shareScreenBtn').disabled=true;
+    $('senderStatus').classList.remove('error');
+    $('senderStatus').textContent='Choose Entire screen / Start sharing in your phone’s system prompt…';
+    try {
+      const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:false});
+      mediaStream=stream;
+      $('phonePreview').srcObject=stream;
+      $('phonePreview').style.transform='none';
+      mediaCall=peer.call(receiverId,stream,{metadata:{key:sessionKey}});
+      mediaCall.on('close',()=>{$('senderStatus').textContent='Screen share link closed.';});
+      mediaCall.on('error',err=>{$('senderStatus').textContent='Screen share error: '+err.type;});
+      dataConnection=peer.connect(receiverId,{metadata:{key:sessionKey},reliable:true});
+      dataConnection.on('open',()=>{sendControl({shareMode:'screen'}); $('senderStatus').textContent='Phone screen is being shared with your computer. Switch apps and scroll to test.'; $('phoneConnectionLabel').textContent='SCREEN SHARING'; setDot('phoneConnectionDot',true); setDot('senderDot',true);});
+      dataConnection.on('error',()=>{$('senderStatus').textContent='Screen is sharing; remote controls could not connect.';});
+      stream.getVideoTracks()[0]?.addEventListener('ended',stopPhoneCamera,{once:true});
+      $('stopCameraBtn').disabled=false;
+      $('startCameraBtn').disabled=false;
+      $('startCameraBtn').textContent='Start phone camera';
+      $('senderStatus').textContent='Connecting screen to computer…';
+    } catch(err) {
+      $('senderStatus').textContent=err.name==='NotAllowedError'?'Screen sharing was cancelled or permission was denied.':(err.name==='NotSupportedError'?'This browser cannot share its screen. Try a supported browser or use camera mode.':(err.message||'Could not share the phone screen.'));
+      $('senderStatus').classList.add('error');
+      $('shareScreenBtn').disabled=false;
+    }
+  }
   function stopPhoneCamera() {
     if(mediaCall) mediaCall.close(); if(dataConnection) dataConnection.close();
     if(mediaStream) mediaStream.getTracks().forEach(t=>t.stop());
     mediaStream=null; $('phonePreview').srcObject=null; $('startCameraBtn').disabled=false; $('startCameraBtn').textContent='Start phone camera'; $('stopCameraBtn').disabled=true;
-    $('senderStatus').textContent='Camera stopped.'; $('phoneConnectionLabel').textContent='NOT CONNECTED'; setDot('phoneConnectionDot',false); setDot('senderDot',false);
+    $('senderStatus').textContent='Camera or screen share stopped.'; $('phoneConnectionLabel').textContent='NOT CONNECTED'; setDot('phoneConnectionDot',false); setDot('senderDot',false); $('shareScreenBtn').disabled=false;
   }
   function makePhone() {
     $('desktopApp').classList.add('hidden'); $('phoneApp').classList.remove('hidden');
@@ -170,7 +201,7 @@
     peer.on('open',()=>{$('senderStatus').textContent='Ready. Tap Start phone camera.';});
     peer.on('error',err=>{$('senderStatus').textContent='Connection error: '+(err.type||'unknown'); $('senderStatus').classList.add('error');});
     $('startCameraBtn').addEventListener('click',startPhoneCamera);
-    $('stopCameraBtn').addEventListener('click',stopPhoneCamera);
+    $('stopCameraBtn').addEventListener('click',stopPhoneCamera);\n    $('shareScreenBtn').addEventListener('click',startPhoneScreenShare);
     $('switchCameraBtn').addEventListener('click',async()=>{
       if(!mediaStream) { facingMode=facingMode==='user'?'environment':'user'; $('senderStatus').textContent='Camera preference set to '+facingMode+'. Start camera when ready.'; return; }
       facingMode=facingMode==='user'?'environment':'user'; stopPhoneCamera(); await startPhoneCamera();
