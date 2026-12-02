@@ -275,18 +275,19 @@ function updateScan(){
  const left=Math.max(0,Math.ceil((scanPick.until-Date.now())/1000));
  if(left<=0){scanPick=null;clearInterval(scanTimer);$("scanResult").textContent="Expired · scan again";return;}
  const s=S[scanPick.symbol];if(s)s.e[scanPick.key].classList.add("scan-best");
- $("scanResult").textContent=scanPick.name+" · "+scanPick.side+" · loss risk "+scanPick.risk+"% · "+left+"s";
+ $("scanResult").textContent=scanPick.name+" · "+scanPick.side+" · estimated win "+scanPick.probability+"% · "+left+"s";
 }
 function scanParity(){
  const picks=[];
  for(const symbol of Object.keys(S)){const s=S[symbol];if(s.digits.length<30)continue;
   for(const key of ["ev","od"]){const net=s.nn[key];if(net.samples<200)continue;
-   const risk=nnForward(net,nnFeatures(s.digits,nnLossDigits(key))).p;
-   if(risk<.5)picks.push({symbol,key,name:s.n,side:key==="ev"?"EVEN":"ODD",risk:Math.round(risk*100),samples:net.samples});
+   const lossProbability=nnForward(net,nnFeatures(s.digits,nnLossDigits(key))).p;
+   const winProbability=1-lossProbability;
+   picks.push({symbol,key,name:s.n,side:key==="ev"?"EVEN":"ODD",probability:Math.round(winProbability*100),samples:net.samples});
   }
  }
- if(!picks.length){scanPick=null;clearInterval(scanTimer);clearScanHighlight();$("scanResult").textContent="No qualified signal";return;}
- picks.sort((a,b)=>a.risk-b.risk);scanPick={...picks[0],until:Date.now()+7000};
+ if(!picks.length){scanPick=null;clearInterval(scanTimer);clearScanHighlight();$("scanResult").textContent="Waiting for 200 training samples per model";return;}
+ picks.sort((a,b)=>b.probability-a.probability);scanPick={...picks[0],until:Date.now()+7000};
  clearInterval(scanTimer);updateScan();scanTimer=setInterval(updateScan,200);
 }
 $("scanBtn").addEventListener("click",scanParity);
