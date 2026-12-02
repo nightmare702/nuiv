@@ -293,7 +293,8 @@ function paint(k) {
     const hit = r[1] ? r[0] + "/" + r[1] + " (" + Math.round((r[0] / r[1]) * 100) + "%)" : "–";
     b.querySelector(".m").textContent =
       "gap " + g.gap + " · win@100 " + g.win + "% · STRONG hits " + hit;
-    b.querySelector(".nn").textContent = nnSummary(s,key);\n    b.querySelector(".pattern").textContent = patternSummary(d);
+    b.querySelector(".nn").textContent = nnSummary(s,key);
+    b.querySelector(".pattern").textContent = patternSummary(d);
     b.title =
       "z100 " + g.z100.toFixed(2) +
       " · z30 " + g.z30.toFixed(2) +
@@ -310,7 +311,8 @@ function paint(k) {
     b.querySelector("b").textContent=Math.round(p*100)+"%";
     b.querySelector(".l").textContent=state;
     b.querySelector(".m").textContent="Estimated next losing digit probability · baseline 50%";
-    b.querySelector(".nn").textContent=nnSummary(s,key);\n    b.querySelector(".pattern").textContent=patternSummary(d);
+    b.querySelector(".nn").textContent=nnSummary(s,key);
+    b.querySelector(".pattern").textContent=patternSummary(d);
   }
   renderTop();
 }
