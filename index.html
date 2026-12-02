@@ -22,13 +22,13 @@
     <div class="brand"><div class="brand-mark">⌁</div><span>CODE PULSE <span style="color:var(--cyan)">MIRROR</span></span></div>
     <div class="top-status"><i class="dot" id="connectionDot"></i><span id="connectionLabel">INITIALISING SESSION</span></div>
   </header>
-  <section class="hero"><div class="eyebrow">YOUR PHONE. YOUR MIRROR.</div><h1>Make your screen<br><span>reflect you.</span></h1><p>Connect your phone camera to this screen. Scan the QR code, allow camera access, and your computer becomes a giant interactive mirror.</p></section>
+  <section class="hero"><div class="eyebrow">YOUR PHONE. YOUR MIRROR.</div><h1>Make your screen<br><span>reflect you.</span></h1><p>Connect your phone camera or share your phone screen. Scan the QR code, choose a sharing mode, and see it here.</p></section>
   <main class="layout">
     <section class="panel">
       <div class="panel-head"><div class="panel-title">Live mirror</div><div class="eyebrow" id="mirrorState">WAITING FOR PHONE</div></div>
       <div class="mirror-stage" id="mirrorStage" data-effect="none">
         <video id="mirrorVideo" autoplay playsinline muted></video>
-        <div class="placeholder" id="mirrorPlaceholder"><div class="placeholder-icon">◉</div><h2>Your reflection goes here</h2><p>Scan the QR code with your phone. Your phone camera feed will appear here when you connect.</p></div>
+        <div class="placeholder" id="mirrorPlaceholder"><div class="placeholder-icon">◉</div><h2>Your reflection goes here</h2><p>Scan the QR code with your phone. Your phone camera or shared phone screen will appear here when you connect.</p></div>
         <div class="stage-corners"></div><div class="stage-meta"><span id="stageLeft">CPM // MIRROR LINK</span><span id="stageRight">AWAITING SIGNAL</span></div>
       </div>
       <div class="panel-body">
@@ -39,7 +39,7 @@
       <section class="panel qr-panel"><div class="panel-head"><div class="panel-title">Pair your phone</div><span class="eyebrow">01 / CONNECT</span></div><div class="panel-body">
         <div class="qr-wrap" id="qrCode"><span class="qr-empty">Preparing secure QR…</span></div>
         <div class="hint">Open your phone camera and scan this code. Open the link that appears.</div>
-        <div class="steps"><div class="step"><b>1</b><span>Scan the QR code with your phone.</span></div><div class="step"><b>2</b><span>Tap <strong>Start camera</strong> and allow camera access.</span></div><div class="step"><b>3</b><span>Your live reflection appears here.</span></div></div>
+        <div class="steps"><div class="step"><b>1</b><span>Scan the QR code with your phone.</span></div><div class="step"><b>2</b><span>Choose <strong>Start phone camera</strong> or <strong>Mirror phone screen</strong>.</span></div><div class="step"><b>3</b><span>Your camera or phone screen appears here.</span></div></div>
         <div class="status-line"><i class="dot" id="phoneDot"></i><span id="phoneStatus">Waiting for phone to join…</span></div>
       </div></section>
       <section class="panel"><div class="panel-head"><div class="panel-title">Mirror controls</div><span class="eyebrow">02 / EFFECTS</span></div><div class="panel-body"><div class="hint">Once connected, control the look from your phone. You can also flip the image from here.</div><div class="feature-row" style="grid-template-columns:1fr 1fr"><div class="feature"><div class="feature-icon">✦</div><strong>Live video</strong><p>Phone camera to big screen.</p></div><div class="feature"><div class="feature-icon">⌘</div><strong>Remote control</strong><p>Effects and zoom from phone.</p></div></div></div></section>
@@ -52,9 +52,9 @@
 <div class="shell phone-view hidden" id="phoneApp">
   <header class="topbar"><div class="brand"><div class="brand-mark">⌁</div><span>CODE PULSE <span style="color:var(--cyan)">MIRROR</span></span></div><div class="top-status"><i class="dot" id="phoneConnectionDot"></i><span id="phoneConnectionLabel">NOT CONNECTED</span></div></header>
   <section class="panel phone-card">
-    <div class="phone-title"><div class="eyebrow">REMOTE MIRROR CONTROL</div><h1>You're connected<br><span style="color:var(--cyan)">to your mirror.</span></h1><p>Start your camera to send a live reflection to the computer screen.</p></div>
+    <div class="phone-title"><div class="eyebrow">REMOTE MIRROR CONTROL</div><h1>You're connected<br><span style="color:var(--cyan)">to your mirror.</span></h1><p>Choose camera mode or share your phone screen to the computer.</p></div>
     <video id="phonePreview" class="phone-preview" autoplay playsinline muted></video>
-    <div class="actions"><button class="btn primary" id="startCameraBtn" style="flex:1">Start phone camera</button><button class="btn primary" id="shareScreenBtn" style="flex:1">Mirror phone screen</button><button class="btn ghost" id="stopCameraBtn" disabled>Stop</button></div><p class="hint" style="margin-top:10px">Screen mirroring asks your phone for screen-broadcast permission. If your browser or phone does not support screen capture, use the camera mirror instead.</p>
+    <div class="actions"><button class="btn primary" id="startCameraBtn" style="flex:1">Start phone camera</button><button class="btn primary" id="shareScreenBtn" style="flex:1">Mirror phone screen</button><button class="btn ghost" id="stopCameraBtn" disabled>Stop</button></div><p class="hint" style="margin-top:10px">Screen mirroring requires browser support for screen capture. If the button reports that it is unsupported, this phone/browser cannot share its entire screen from a webpage.</p>
     <div class="control-group"><div class="control-label"><span>Mirror effects</span><span class="eyebrow">LIVE</span></div><div class="effects">
       <button class="effect-btn active" data-effect="none">Natural</button><button class="effect-btn" data-effect="mono">Mono</button><button class="effect-btn" data-effect="warm">Warm</button><button class="effect-btn" data-effect="neon">Neon</button><button class="effect-btn" data-effect="cool">Cool</button><button class="effect-btn" data-effect="glitch">Glitch</button>
     </div></div>
@@ -116,9 +116,15 @@
     peer.on('call', call => {
       if(!call.metadata || call.metadata.key!==key) { call.close(); return; }
       mediaCall=call; call.answer();
+      const sharingScreen=call.metadata && call.metadata.shareMode==='screen';
       call.on('stream', stream => {
-        $('mirrorVideo').srcObject=stream; $('mirrorVideo').play().catch(()=>{});
+        $('mirrorVideo').srcObject=stream; $('mirrorVideo').style.objectFit=sharingScreen?'contain':'cover';
+        $('mirrorVideo').style.transform=sharingScreen?'none':'scaleX(-1)';
+        $('stageLeft').textContent=sharingScreen?'PHONE SCREEN // CONNECTED':'PHONE CAMERA // CONNECTED';
+        $('stageRight').textContent=sharingScreen?'SCREEN SHARE // LIVE':'CAMERA // LIVE';
+        $('mirrorVideo').play().catch(()=>{});
         setConnected(true);
+        $('mirrorState').textContent=sharingScreen?'PHONE SCREEN LIVE':'LIVE MIRROR';
       });
       call.on('close',()=>{ $('mirrorVideo').srcObject=null; setConnected(false); });
       call.on('error',()=>setDesktopStatus('Video connection interrupted',false));
@@ -140,7 +146,7 @@
       const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facingMode},width:{ideal:1280},height:{ideal:720}}});
       if(mediaStream) mediaStream.getTracks().forEach(t=>t.stop());
       mediaStream=stream; $('phonePreview').srcObject=stream; $('phonePreview').style.transform=flipped?'scaleX(-1)':'scaleX(1)';
-      mediaCall=peer.call(receiverId,stream,{metadata:{key:sessionKey}});
+      mediaCall=peer.call(receiverId,stream,{metadata:{key:sessionKey,shareMode:'camera'}});
       mediaCall.on('close',()=>{$('senderStatus').textContent='Video link closed.';});
       mediaCall.on('error',err=>{$('senderStatus').textContent='Video link error: '+err.type;});
       dataConnection=peer.connect(receiverId,{metadata:{key:sessionKey},reliable:true});
@@ -168,7 +174,7 @@
       mediaStream=stream;
       $('phonePreview').srcObject=stream;
       $('phonePreview').style.transform='none';
-      mediaCall=peer.call(receiverId,stream,{metadata:{key:sessionKey}});
+      mediaCall=peer.call(receiverId,stream,{metadata:{key:sessionKey,shareMode:'screen'}});
       mediaCall.on('close',()=>{$('senderStatus').textContent='Screen share link closed.';});
       mediaCall.on('error',err=>{$('senderStatus').textContent='Screen share error: '+err.type;});
       dataConnection=peer.connect(receiverId,{metadata:{key:sessionKey},reliable:true});
@@ -201,7 +207,8 @@
     peer.on('open',()=>{$('senderStatus').textContent='Ready. Tap Start phone camera.';});
     peer.on('error',err=>{$('senderStatus').textContent='Connection error: '+(err.type||'unknown'); $('senderStatus').classList.add('error');});
     $('startCameraBtn').addEventListener('click',startPhoneCamera);
-    $('stopCameraBtn').addEventListener('click',stopPhoneCamera);\n    $('shareScreenBtn').addEventListener('click',startPhoneScreenShare);
+    $('stopCameraBtn').addEventListener('click',stopPhoneCamera);
+    $('shareScreenBtn').addEventListener('click',startPhoneScreenShare);
     $('switchCameraBtn').addEventListener('click',async()=>{
       if(!mediaStream) { facingMode=facingMode==='user'?'environment':'user'; $('senderStatus').textContent='Camera preference set to '+facingMode+'. Start camera when ready.'; return; }
       facingMode=facingMode==='user'?'environment':'user'; stopPhoneCamera(); await startPhoneCamera();
