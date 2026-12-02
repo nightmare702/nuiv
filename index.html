@@ -16,10 +16,6 @@ h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.01em}
 .off{background:#4a1a1d!important;color:var(--dn)}
 .wait{background:#3a3018!important;color:var(--wa)}
 #top{flex:1;display:flex;gap:6px;flex-wrap:wrap;font-size:12px;min-height:22px}
-#scanBtn{background:var(--up);color:#061716;border:0;border-radius:6px;padding:8px 14px;font-weight:750;cursor:pointer}
-#scanResult{font-size:12px;color:var(--tx);min-width:190px}
-.scan-best{border:2px solid var(--up)!important;box-shadow:0 0 0 2px #00a79e22,0 0 18px #00a79e33!important}
-.scan-market{border-color:var(--up)!important}
 .tag{background:#0a3d3a;color:var(--up);padding:3px 8px;border-radius:10px}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:14px}
 .c{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
@@ -81,8 +77,6 @@ main{grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:10px
 <header>
   <h1>Over 1 / Under 8</h1>
   <span id="st">CONNECTING</span>
-  <button id="scanBtn" type="button">SCAN EVEN / ODD</button>
-  <span id="scanResult">No active scan</span>
   <span id="diag"></span>
   <div id="top"><span style="color:var(--mu)">Waiting for ticks…</span></div>
 </header>
@@ -268,44 +262,6 @@ function sig(d, lose) {
     clus
   };
 }
-
-let scanSelection = null;
-let scanClock = null;
-function clearScan(){
-  document.querySelectorAll(".scan-best,.scan-market").forEach(el=>el.classList.remove("scan-best","scan-market"));
-}
-function updateScanDisplay(){
-  clearScan();
-  if(!scanSelection){$("scanResult").textContent="No active scan";return;}
-  const left=Math.max(0,Math.ceil((scanSelection.expiresAt-Date.now())/1000));
-  if(left<=0){scanSelection=null;$("scanResult").textContent="Signal expired · scan again";return;}
-  const s=S[scanSelection.symbol];
-  if(s){s.e[scanSelection.key].classList.add("scan-best");s.e.p.closest(".c").classList.add("scan-market");}
-  $("scanResult").textContent=scanSelection.name+" · "+scanSelection.label+" · "+scanSelection.win+"% win estimate · "+left+"s";
-}
-function runParityScan(){
-  const candidates=[];
-  for(const symbol of Object.keys(S)){
-    const s=S[symbol];
-    if(s.digits.length<30)continue;
-    for(const key of ["ev","od"]){
-      const net=s.nn[key];
-      if(net.samples<200)continue;
-      const p=nnForward(net,nnFeatures(s.digits,nnLossDigits(key))).p;
-      if(p<0.5)candidates.push({symbol,key,p,win:Math.round((1-p)*100),name:s.n,label:key==="ev"?"EVEN":"ODD",samples:net.samples});
-    }
-  }
-  if(!candidates.length){
-    scanSelection=null;clearInterval(scanClock);clearScan();
-    $("scanResult").textContent="No qualified Even/Odd signal";return;
-  }
-  candidates.sort((a,b)=>a.p-b.p);
-  scanSelection={...candidates[0],expiresAt:Date.now()+7000};
-  clearInterval(scanClock);
-  updateScanDisplay();
-  scanClock=setInterval(()=>{updateScanDisplay();if(!scanSelection)clearInterval(scanClock);},200);
-}
-$("scanBtn").addEventListener("click",runParityScan);
 
 function paint(k) {
   const s = S[k];
