@@ -109,6 +109,7 @@ SYMS.forEach(([id, n]) => {
     `<div class="p">--</div>` +
     `<div class="h"><span class="ld">last digit -</span></div>` +
     `<div class="s">${box("o", "OVER 1 · wins 2–9")}${box("u", "UNDER 8 · wins 0–7")}</div>` +
+    `<div class="s">${box("ev", "EVEN · wins 0,2,4,6,8")}${box("od", "ODD · wins 1,3,5,7,9")}</div>` +
     `<div class="bars"></div>` +
     `<div class="lb">${[0,1,2,3,4,5,6,7,8,9].map((i) => `<span>${i}</span>`).join("")}</div>` +
     `<div class="ch"></div>`;
@@ -121,14 +122,16 @@ SYMS.forEach(([id, n]) => {
     digits: [],
     pl: {},
     rec: { o: [0, 0], u: [0, 0] },
-    nn: { o: makeNet(), u: makeNet() },
+    nn: { o: makeNet(), u: makeNet(), ev: makeNet(), od: makeNet() },
     e: {
       p: d.querySelector(".p"),
       ld: d.querySelector(".ld"),
       bars: d.querySelector(".bars"),
       ch: d.querySelector(".ch"),
       o: d.querySelector("[data-k=o]"),
-      u: d.querySelector("[data-k=u]")
+      u: d.querySelector("[data-k=u]"),
+      ev: d.querySelector("[data-k=ev]"),
+      od: d.querySelector("[data-k=od]")
     }
   };
 });
@@ -172,9 +175,9 @@ function makeNet() {
 function nnFeatures(d,lose){const a=d.slice(-100),rates=[5,10,30,100].map(n=>{const x=a.slice(-n);return x.length?x.filter(v=>lose.includes(v)).length/x.length:.2;});let gap=0;for(let i=d.length-1;i>=0&&!lose.includes(d[i]);i--)gap++;const one=Array(10).fill(0);if(d.length)one[d[d.length-1]]=1;return [...rates,Math.min(gap,20)/20,...one];}
 function nnForward(net,x){const h=net.w1.map((w,i)=>Math.tanh(w.reduce((s,v,j)=>s+v*x[j],net.b1[i])));const z=h.reduce((s,v,i)=>s+v*net.w2[i],net.b2);return {h,p:1/(1+Math.exp(-Math.max(-20,Math.min(20,z))))};}
 function nnTrain(net,x,target){const {h,p}=nnForward(net,x),err=p-target,lr=.035,old=net.w2.slice();for(let i=0;i<8;i++){net.w2[i]-=lr*err*h[i];net.b1[i]-=lr*err*old[i]*(1-h[i]*h[i]);for(let j=0;j<15;j++)net.w1[i][j]-=lr*err*old[i]*(1-h[i]*h[i])*x[j];}net.b2-=lr*err;net.samples++;if(net.samples>1){net.tested++;if((p>=.5)===(target===1))net.correct++;}}
-function nnObserve(s,digit){for(const key of ["o","u"]){const lose=key==="o"?[0,1]:[8,9];if(s.digits.length>=30)nnTrain(s.nn[key],nnFeatures(s.digits,lose),lose.includes(digit)?1:0);}}
-function nnReplay(s){for(const key of ["o","u"]){const lose=key==="o"?[0,1]:[8,9],net=s.nn[key];for(let i=30;i<s.digits.length;i++)nnTrain(net,nnFeatures(s.digits.slice(0,i),lose),lose.includes(s.digits[i])?1:0);}}
-function nnSummary(s,key){const lose=key==="o"?[0,1]:[8,9],net=s.nn[key];if(s.digits.length<30)return "Neural: collecting context";const p=nnForward(net,nnFeatures(s.digits,lose)).p,label=net.samples<200?"LEARNING":p>.24?"LOSS RISK ↑":p<.16?"LOSS RISK ↓":"NEUTRAL",acc=net.tested?Math.round(100*net.correct/net.tested)+"%":"—";return "Neural "+label+" · next-loss estimate "+Math.round(p*100)+"% · trained "+net.samples+" · direction hit "+acc;}
+function nnLossDigits(key){return key==="o"?[0,1]:key==="u"?[8,9]:key==="ev"?[1,3,5,7,9]:[0,2,4,6,8];}\nfunction nnObserve(s,digit){for(const key of ["o","u","ev","od"]){const lose=nnLossDigits(key);if(s.digits.length>=30)nnTrain(s.nn[key],nnFeatures(s.digits,lose),lose.includes(digit)?1:0);}}
+function nnReplay(s){for(const key of ["o","u","ev","od"]){const lose=nnLossDigits(key),net=s.nn[key];for(let i=30;i<s.digits.length;i++)nnTrain(net,nnFeatures(s.digits.slice(0,i),lose),lose.includes(s.digits[i])?1:0);}}
+function nnSummary(s,key){const lose=nnLossDigits(key),net=s.nn[key],base=(key==="ev"||key==="od")?.5:.2;if(s.digits.length<30)return "Neural: collecting context";const p=nnForward(net,nnFeatures(s.digits,lose)).p,label=net.samples<200?"LEARNING":p>base+.04?"LOSS RISK ↑":p<base-.04?"LOSS RISK ↓":"NEUTRAL",acc=net.tested?Math.round(100*net.correct/net.tested)+"%":"—";return "Neural "+label+" · next-loss estimate "+Math.round(p*100)+"% · trained "+net.samples+" · direction hit "+acc;}
 
 function sig(d, lose) {
   if (d.length < 30) return null;
@@ -265,10 +268,7 @@ function paint(k) {
       " · agree " + g.agree +
       " · cluster " + g.clus;
   }
-  renderTop();
-}
-
-function renderTop() {
+  for (const key of ["ev","od"]) {\n    const b=e[key], net=s.nn[key], lose=nnLossDigits(key);\n    if (d.length < 30) { b.querySelector(".nn").textContent="Neural: collecting context"; continue; }\n    const p=nnForward(net,nnFeatures(d,lose)).p, base=.5;\n    const state=net.samples<200?"LEARNING":p>base+.04?"RISK HIGH":p<base-.04?"RISK LOW":"NEUTRAL";\n    b.className="b "+(state==="RISK HIGH"?"WATCH":state==="RISK LOW"?"STRONG":"WAIT");\n    b.querySelector("b").textContent=Math.round(p*100)+"%";\n    b.querySelector(".l").textContent=state;\n    b.querySelector(".m").textContent="Estimated next losing digit probability · baseline 50%";\n    b.querySelector(".nn").textContent=nnSummary(s,key);\n  }\n  renderTop();\n}\n\nfunction renderTop() {
   const tags = [];
   for (const k in S) {
     for (const x of ["o", "u"]) {
