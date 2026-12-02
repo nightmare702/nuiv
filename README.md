@@ -4,7 +4,7 @@ A browser agent for **selected Deriv digit contracts**. It reads live ticks and 
 
 Default selection:
 
-- Markets: Volatility 10, 25, 50, 75, 100 and the 1-second indices `1HZ10V` through `1HZ300V`
+- Markets: 1-second Volatility indices only (`1HZ10V`, `1HZ25V`, `1HZ50V`, `1HZ75V`, `1HZ100V`, `1HZ150V`, `1HZ200V`, `1HZ250V`, `1HZ300V`). The 2-second indices `R_10`–`R_100` are not included.
 - Contracts: **Over 1** (loses on last digit 0 or 1) and **Under 8** (loses on 8 or 9)
 
 Data endpoint (no token, no app id):
