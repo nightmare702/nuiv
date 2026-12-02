@@ -34,6 +34,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:
 .WATCH .l{color:var(--wa)}
 .WAIT .l{color:var(--mu)}
 .m{margin-top:4px;line-height:1.35}
+.nn{display:block;margin-top:5px;color:#9ab7ff;font-size:11px}
 .bars{display:flex;gap:3px;height:52px;align-items:flex-end;margin:12px 0 2px}
 .bars i{flex:1;background:#3a4040;border-radius:2px 2px 0 0;min-height:2px;display:block}
 .bars i.x{background:#7a2a30}
@@ -97,7 +98,7 @@ const SYMS = [
 const S = {};
 
 function box(k, t) {
-  return `<div class="b WAIT" data-k="${k}"><small>${t}</small><b>--</b><span class="l">WAIT</span><small class="m">loading</small></div>`;
+  return `<div class="b WAIT" data-k="${k}"><small>${t}</small><b>--</b><span class="l">WAIT</span><small class="m">loading</small><small class="nn">Neural: warming up</small></div>`;
 }
 
 SYMS.forEach(([id, n]) => {
@@ -120,6 +121,7 @@ SYMS.forEach(([id, n]) => {
     digits: [],
     pl: {},
     rec: { o: [0, 0], u: [0, 0] },
+    nn: { o: makeNet(), u: makeNet() },
     e: {
       p: d.querySelector(".p"),
       ld: d.querySelector(".ld"),
@@ -160,6 +162,19 @@ function zDecay(xs, lose, half) {
   const neff = (sw * sw) / sw2;
   return (0.2 - f) / Math.sqrt(0.16 / neff);
 }
+
+// Online neural model: 15 inputs -> 8 tanh units -> sigmoid output.
+// Trains on the next observed tick using only the preceding tick history.
+function makeNet() {
+ let seed=9173; const rnd=()=>{seed=seed*16807%2147483647;return(seed/2147483647-.5)*.24;};
+ return {w1:Array.from({length:8},()=>Array.from({length:15},rnd)),b1:Array(8).fill(0),w2:Array.from({length:8},rnd),b2:0,samples:0,correct:0,tested:0};
+}
+function nnFeatures(d,lose){const a=d.slice(-100),rates=[5,10,30,100].map(n=>{const x=a.slice(-n);return x.length?x.filter(v=>lose.includes(v)).length/x.length:.2;});let gap=0;for(let i=d.length-1;i>=0&&!lose.includes(d[i]);i--)gap++;const one=Array(10).fill(0);if(d.length)one[d[d.length-1]]=1;return [...rates,Math.min(gap,20)/20,...one];}
+function nnForward(net,x){const h=net.w1.map((w,i)=>Math.tanh(w.reduce((s,v,j)=>s+v*x[j],net.b1[i])));const z=h.reduce((s,v,i)=>s+v*net.w2[i],net.b2);return {h,p:1/(1+Math.exp(-Math.max(-20,Math.min(20,z))))};}
+function nnTrain(net,x,target){const {h,p}=nnForward(net,x),err=p-target,lr=.035,old=net.w2.slice();for(let i=0;i<8;i++){net.w2[i]-=lr*err*h[i];net.b1[i]-=lr*err*old[i]*(1-h[i]*h[i]);for(let j=0;j<15;j++)net.w1[i][j]-=lr*err*old[i]*(1-h[i]*h[i])*x[j];}net.b2-=lr*err;net.samples++;if(net.samples>1){net.tested++;if((p>=.5)===(target===1))net.correct++;}}
+function nnObserve(s,digit){for(const key of ["o","u"]){const lose=key==="o"?[0,1]:[8,9];if(s.digits.length>=30)nnTrain(s.nn[key],nnFeatures(s.digits,lose),lose.includes(digit)?1:0);}}
+function nnReplay(s){for(const key of ["o","u"]){const lose=key==="o"?[0,1]:[8,9],net=s.nn[key];for(let i=30;i<s.digits.length;i++)nnTrain(net,nnFeatures(s.digits.slice(0,i),lose),lose.includes(s.digits[i])?1:0);}}
+function nnSummary(s,key){const lose=key==="o"?[0,1]:[8,9],net=s.nn[key];if(s.digits.length<30)return "Neural: collecting context";const p=nnForward(net,nnFeatures(s.digits,lose)).p,label=net.samples<200?"LEARNING":p>.24?"LOSS RISK ↑":p<.16?"LOSS RISK ↓":"NEUTRAL",acc=net.tested?Math.round(100*net.correct/net.tested)+"%":"—";return "Neural "+label+" · next-loss estimate "+Math.round(p*100)+"% · trained "+net.samples+" · direction hit "+acc;}
 
 function sig(d, lose) {
   if (d.length < 30) return null;
@@ -242,6 +257,7 @@ function paint(k) {
     const hit = r[1] ? r[0] + "/" + r[1] + " (" + Math.round((r[0] / r[1]) * 100) + "%)" : "–";
     b.querySelector(".m").textContent =
       "gap " + g.gap + " · win@100 " + g.win + "% · STRONG hits " + hit;
+    b.querySelector(".nn").textContent = nnSummary(s,key);
     b.title =
       "z100 " + g.z100.toFixed(2) +
       " · z30 " + g.z30.toFixed(2) +
@@ -283,6 +299,7 @@ function onTick(k, q, pip) {
       if (!lose.includes(dg)) s.rec[x][0]++;
     }
   }
+  nnObserve(s,dg);
   s.prev = s.price;
   s.price = Number(q);
   s.digits.push(dg);
@@ -410,6 +427,7 @@ function conn() {
       const l = prices.length - 1;
       s.price = l >= 0 ? Number(prices[l]) : null;
       s.prev = l >= 1 ? Number(prices[l - 1]) : null;
+      nnReplay(s);
       paint(k);
     } else if (m.msg_type === "tick" && m.tick) {
       markFirst(m.tick.symbol, m);
