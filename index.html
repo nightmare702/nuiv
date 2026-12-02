@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080b12">
+<meta name="description" content="Turn your computer into a smart mirror using your phone camera.">
+<title>Code Pulse Mirror</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#080b12;--panel:#101722;--line:#202d3d;--muted:#8292a7;--text:#edf5ff;--cyan:#5ee7f5;--violet:#a78bfa;--green:#72f0bd;--danger:#ff7f91}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#172a3c 0%,var(--bg) 58%);color:var(--text);font-family:Manrope,system-ui,sans-serif}button,input{font:inherit}button{cursor:pointer}.shell{width:min(1220px,100% - 36px);margin:auto;padding:28px 0 46px}.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px}.brand{display:flex;align-items:center;gap:11px;font-weight:800;letter-spacing:.04em}.brand-mark{width:35px;height:35px;border:1px solid #3b6574;border-radius:11px;display:grid;place-items:center;color:var(--cyan);box-shadow:0 0 22px #5ee7f522}.brand-mark svg{width:21px}.eyebrow,.mono{font-family:"DM Mono",monospace;letter-spacing:.12em;text-transform:uppercase}.eyebrow{font-size:10px;color:var(--cyan)}.top-status{font:11px "DM Mono",monospace;color:var(--muted);display:flex;align-items:center;gap:8px}.dot{width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block}.dot.live{background:var(--green);box-shadow:0 0 12px #72f0bd99}.hero{margin:24px 0 20px}.hero h1{font-size:clamp(30px,5vw,54px);line-height:1.03;letter-spacing:-.055em;margin:8px 0 12px}.hero h1 span{color:var(--cyan)}.hero p{color:var(--muted);max-width:660px;line-height:1.7;margin:0;font-size:14px}.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,.8fr);gap:18px;align-items:stretch}.panel{background:linear-gradient(145deg,#121d2aee,#0d141eee);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 18px 60px #0004}.panel-head{display:flex;justify-content:space-between;align-items:center;padding:15px 18px;border-bottom:1px solid var(--line)}.panel-title{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.panel-body{padding:18px}.mirror-stage{position:relative;min-height:440px;aspect-ratio:16/10;background:radial-gradient(ellipse at 50% 40%,#183344,#090e16 72%);overflow:hidden;display:grid;place-items:center}.mirror-stage video{width:100%;height:100%;position:absolute;inset:0;object-fit:cover;transform:scaleX(-1);transition:filter .25s,transform .25s}.mirror-stage[data-effect="mono"] video{filter:grayscale(1) contrast(1.15)}.mirror-stage[data-effect="warm"] video{filter:sepia(.35) saturate(1.35)}.mirror-stage[data-effect="neon"] video{filter:saturate(1.7) hue-rotate(12deg) contrast(1.2)}.mirror-stage[data-effect="cool"] video{filter:saturate(.75) hue-rotate(165deg) contrast(1.12)}.mirror-stage[data-effect="glitch"] video{filter:hue-rotate(45deg) saturate(1.8) contrast(1.25)}.mirror-stage:before,.mirror-stage:after{content:"";position:absolute;z-index:2;pointer-events:none;inset:14px;border:1px solid #5ee7f544;border-radius:12px}.mirror-stage:after{inset:0;border:0;border-radius:0;background:linear-gradient(90deg,#5ee7f508 1px,transparent 1px),linear-gradient(#5ee7f508 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent)}.stage-corners{position:absolute;z-index:3;inset:28px;pointer-events:none}.stage-corners:before,.stage-corners:after{content:"";position:absolute;width:25px;height:25px;border-color:var(--cyan);border-style:solid}.stage-corners:before{top:0;left:0;border-width:2px 0 0 2px}.stage-corners:after{bottom:0;right:0;border-width:0 2px 2px 0}.placeholder{z-index:1;text-align:center;padding:30px;max-width:420px}.placeholder-icon{width:64px;height:64px;margin:0 auto 18px;border:1px solid #5ee7f566;border-radius:20px;display:grid;place-items:center;color:var(--cyan);font-size:27px;box-shadow:0 0 40px #5ee7f51c}.placeholder h2{font-size:19px;margin:0 0 8px}.placeholder p{font-size:12px;color:var(--muted);line-height:1.7;margin:0}.stage-meta{position:absolute;z-index:4;bottom:24px;left:28px;right:28px;display:flex;justify-content:space-between;font:10px "DM Mono",monospace;color:#b8d4df;text-shadow:0 1px 8px #000}.side-stack{display:flex;flex-direction:column;gap:18px}.qr-panel .panel-body{text-align:center}.qr-wrap{width:190px;height:190px;margin:5px auto 15px;padding:10px;background:#fff;border-radius:14px;display:grid;place-items:center}.qr-wrap img,.qr-wrap canvas{max-width:100%;height:auto!important}.qr-empty{color:#0a1520;font-size:12px}.hint{font-size:12px;color:var(--muted);line-height:1.65}.steps{display:grid;gap:12px;margin-top:17px;text-align:left}.step{display:flex;gap:10px;align-items:flex-start;font-size:12px;color:#c0ccda;line-height:1.5}.step b{flex:none;width:22px;height:22px;border:1px solid #355365;border-radius:7px;display:grid;place-items:center;color:var(--cyan);font:11px "DM Mono",monospace}.status-line{display:flex;gap:8px;align-items:center;font:11px "DM Mono",monospace;color:var(--muted);margin-top:12px}.btn{border:1px solid #315263;background:#142635;color:var(--text);padding:11px 15px;border-radius:11px;font-size:12px;font-weight:800;transition:.2s}.btn:hover{border-color:var(--cyan);transform:translateY(-1px)}.btn.primary{background:linear-gradient(100deg,#5ee7f5,#8bb8ff);color:#071018;border:0}.btn.ghost{background:#0d151f;border-color:var(--line);color:#cbd7e5}.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.feature-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}.feature{padding:14px;border:1px solid var(--line);border-radius:14px;background:#0c131d}.feature strong{display:block;font-size:12px;margin:7px 0 4px}.feature p{margin:0;color:var(--muted);font-size:11px;line-height:1.55}.feature-icon{color:var(--cyan);font-size:17px}.phone-view{max-width:560px;margin:0 auto}.phone-card{padding:20px}.phone-title{text-align:center;margin:6px 0 20px}.phone-title h1{font-size:28px;letter-spacing:-.05em;margin:8px 0}.phone-title p{font-size:12px;color:var(--muted);line-height:1.6}.phone-preview{width:100%;aspect-ratio:4/3;background:#05080d;border:1px solid var(--line);border-radius:15px;object-fit:cover;transform:scaleX(-1)}.control-group{margin-top:20px}.control-label{display:flex;justify-content:space-between;color:#c5d2e1;font-size:12px;font-weight:700;margin-bottom:10px}.effects{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.effect-btn{padding:11px 6px;border-radius:10px;border:1px solid var(--line);background:#0b121b;color:#aebdce;font-size:11px}.effect-btn.active{border-color:var(--cyan);color:var(--cyan);background:#102633}.range{width:100%;accent-color:var(--cyan)}.phone-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}.privacy{font-size:10px;color:#718198;text-align:center;line-height:1.6;margin:18px 0 0}.hidden{display:none!important}.footer{color:#65758a;font:10px "DM Mono",monospace;text-align:center;margin-top:24px}.error{color:var(--danger)}@media(max-width:850px){.layout{grid-template-columns:1fr}.mirror-stage{min-height:340px}.side-stack{display:grid;grid-template-columns:1fr 1fr}.feature-row{grid-template-columns:1fr 1fr}}@media(max-width:560px){.shell{width:min(100% - 22px,560px);padding-top:17px}.top-status{font-size:9px}.hero{margin:16px 0}.hero p{font-size:12px}.side-stack{display:flex}.mirror-stage{min-height:280px}.feature-row{grid-template-columns:1fr}.panel-body{padding:14px}.phone-card{padding:16px}.phone-title h1{font-size:25px}}
+</style>
+</head>
+<body>
+<div class="shell" id="desktopApp">
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">⌁</div><span>CODE PULSE <span style="color:var(--cyan)">MIRROR</span></span></div>
+    <div class="top-status"><i class="dot" id="connectionDot"></i><span id="connectionLabel">INITIALISING SESSION</span></div>
+  </header>
+  <section class="hero"><div class="eyebrow">YOUR PHONE. YOUR MIRROR.</div><h1>Make your screen<br><span>reflect you.</span></h1><p>Connect your phone camera to this screen. Scan the QR code, allow camera access, and your computer becomes a giant interactive mirror.</p></section>
+  <main class="layout">
+    <section class="panel">
+      <div class="panel-head"><div class="panel-title">Live mirror</div><div class="eyebrow" id="mirrorState">WAITING FOR PHONE</div></div>
+      <div class="mirror-stage" id="mirrorStage" data-effect="none">
+        <video id="mirrorVideo" autoplay playsinline muted></video>
+        <div class="placeholder" id="mirrorPlaceholder"><div class="placeholder-icon">◉</div><h2>Your reflection goes here</h2><p>Scan the QR code with your phone. Your phone camera feed will appear here when you connect.</p></div>
+        <div class="stage-corners"></div><div class="stage-meta"><span id="stageLeft">CPM // MIRROR LINK</span><span id="stageRight">AWAITING SIGNAL</span></div>
+      </div>
+      <div class="panel-body">
+        <div class="actions"><button class="btn ghost" id="flipDesktop">↔ Flip image</button><button class="btn ghost" id="fullscreenBtn">⛶ Full screen</button><button class="btn ghost" id="disconnectBtn" disabled>Disconnect</button></div>
+      </div>
+    </section>
+    <aside class="side-stack">
+      <section class="panel qr-panel"><div class="panel-head"><div class="panel-title">Pair your phone</div><span class="eyebrow">01 / CONNECT</span></div><div class="panel-body">
+        <div class="qr-wrap" id="qrCode"><span class="qr-empty">Preparing secure QR…</span></div>
+        <div class="hint">Open your phone camera and scan this code. Open the link that appears.</div>
+        <div class="steps"><div class="step"><b>1</b><span>Scan the QR code with your phone.</span></div><div class="step"><b>2</b><span>Tap <strong>Start camera</strong> and allow camera access.</span></div><div class="step"><b>3</b><span>Your live reflection appears here.</span></div></div>
+        <div class="status-line"><i class="dot" id="phoneDot"></i><span id="phoneStatus">Waiting for phone to join…</span></div>
+      </div></section>
+      <section class="panel"><div class="panel-head"><div class="panel-title">Mirror controls</div><span class="eyebrow">02 / EFFECTS</span></div><div class="panel-body"><div class="hint">Once connected, control the look from your phone. You can also flip the image from here.</div><div class="feature-row" style="grid-template-columns:1fr 1fr"><div class="feature"><div class="feature-icon">✦</div><strong>Live video</strong><p>Phone camera to big screen.</p></div><div class="feature"><div class="feature-icon">⌘</div><strong>Remote control</strong><p>Effects and zoom from phone.</p></div></div></div></section>
+    </aside>
+  </main>
+  <div class="feature-row"><div class="feature"><div class="feature-icon">◉</div><strong>Camera stays on your phone</strong><p>Choose the front or rear camera. Your browser asks before camera access begins.</p></div><div class="feature"><div class="feature-icon">⌁</div><strong>Direct video connection</strong><p>Video is sent peer-to-peer when the network allows it. No video is saved by this page.</p></div><div class="feature"><div class="feature-icon">◇</div><strong>Private pairing</strong><p>A one-time session key protects the pairing link. Refresh this page to create a new session.</p></div></div>
+  <footer class="footer">CODE PULSE MIRROR · EXPERIMENTAL BUILD 01</footer>
+</div>
+
+<div class="shell phone-view hidden" id="phoneApp">
+  <header class="topbar"><div class="brand"><div class="brand-mark">⌁</div><span>CODE PULSE <span style="color:var(--cyan)">MIRROR</span></span></div><div class="top-status"><i class="dot" id="phoneConnectionDot"></i><span id="phoneConnectionLabel">NOT CONNECTED</span></div></header>
+  <section class="panel phone-card">
+    <div class="phone-title"><div class="eyebrow">REMOTE MIRROR CONTROL</div><h1>You're connected<br><span style="color:var(--cyan)">to your mirror.</span></h1><p>Start your camera to send a live reflection to the computer screen.</p></div>
+    <video id="phonePreview" class="phone-preview" autoplay playsinline muted></video>
+    <div class="actions"><button class="btn primary" id="startCameraBtn" style="flex:1">Start phone camera</button><button class="btn ghost" id="stopCameraBtn" disabled>Stop</button></div>
+    <div class="control-group"><div class="control-label"><span>Mirror effects</span><span class="eyebrow">LIVE</span></div><div class="effects">
+      <button class="effect-btn active" data-effect="none">Natural</button><button class="effect-btn" data-effect="mono">Mono</button><button class="effect-btn" data-effect="warm">Warm</button><button class="effect-btn" data-effect="neon">Neon</button><button class="effect-btn" data-effect="cool">Cool</button><button class="effect-btn" data-effect="glitch">Glitch</button>
+    </div></div>
+    <div class="control-group"><div class="control-label"><label for="zoomRange">Zoom</label><span id="zoomValue">1.0×</span></div><input class="range" id="zoomRange" type="range" min="1" max="2.5" step=".1" value="1"></div>
+    <div class="phone-actions"><button class="btn ghost" id="switchCameraBtn">↻ Switch camera</button><button class="btn ghost" id="flipPhoneBtn">↔ Flip mirror</button></div>
+    <p class="privacy">Your camera is only started after you tap the button. Keep this page open while using the mirror. Video is not recorded or stored by this app.</p>
+    <div class="status-line"><i class="dot" id="senderDot"></i><span id="senderStatus">Ready to start camera.</span></div>
+  </section>
+  <footer class="footer">KEEP THIS PAGE OPEN TO CONTROL YOUR MIRROR</footer>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const receiverId = params.get('join');
+  const sessionKey = params.get('key');
+  const isPhone = Boolean(receiverId && sessionKey);
+  let peer = null, mediaStream = null, mediaCall = null, dataConnection = null;
+  let facingMode = 'user', effect = 'none', zoom = 1, flipped = true;
+  const effects = ['none','mono','warm','neon','cool','glitch'];
+
+  function setDot(id, live){ const el=$(id); if(el) el.classList.toggle('live',!!live); }
+  function sendControl(extra={}) {
+    if(dataConnection && dataConnection.open) dataConnection.send({type:'mirror-control',effect,zoom,flipped,...extra});
+  }
+  function setDesktopStatus(text, live=false) {
+    $('connectionLabel').textContent=text; $('mirrorState').textContent=live?'LIVE MIRROR':'WAITING FOR PHONE';
+    $('phoneStatus').textContent=text; setDot('connectionDot',live); setDot('phoneDot',live);
+  }
+  function applyMirrorControl(data) {
+    if(!data || data.type!=='mirror-control') return;
+    if(effects.includes(data.effect)) { effect=data.effect; $('mirrorStage').dataset.effect=effect; }
+    if(typeof data.zoom==='number') zoom=Math.min(2.5,Math.max(1,data.zoom));
+    if(typeof data.flipped==='boolean') flipped=data.flipped;
+    $('mirrorVideo').style.transform=(flipped?'scaleX(-1)':'scaleX(1)')+' scale('+zoom+')';
+    $('stageRight').textContent=effect.toUpperCase()+' // '+zoom.toFixed(1)+'X';
+  }
+  function setConnected(live) {
+    $('mirrorPlaceholder').classList.toggle('hidden',live);
+    $('disconnectBtn').disabled=!live;
+    $('stageLeft').textContent=live?'PHONE CAMERA // CONNECTED':'CPM // MIRROR LINK';
+    setDesktopStatus(live?'PHONE CONNECTED':'WAITING FOR PHONE',live);
+  }
+  function makeDesktop() {
+    if(typeof Peer==='undefined' || typeof QRCode==='undefined') {
+      setDesktopStatus('A required library did not load. Check your connection.',false);
+      $('qrCode').innerHTML='<span class="qr-empty">Could not load pairing tools.<br>Refresh to retry.</span>'; return;
+    }
+    const bytes=new Uint8Array(24); crypto.getRandomValues(bytes);
+    const key=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    peer=new Peer(undefined,{debug:1});
+    peer.on('open', id => {
+      const joinUrl=new URL(location.href); joinUrl.search=''; joinUrl.searchParams.set('join',id); joinUrl.searchParams.set('key',key);
+      $('qrCode').innerHTML='';
+      new QRCode($('qrCode'),{text:joinUrl.toString(),width:170,height:170,colorDark:'#08111a',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+      setDesktopStatus('QR READY · SCAN WITH PHONE',false);
+    });
+    peer.on('call', call => {
+      if(!call.metadata || call.metadata.key!==key) { call.close(); return; }
+      mediaCall=call; call.answer();
+      call.on('stream', stream => {
+        $('mirrorVideo').srcObject=stream; $('mirrorVideo').play().catch(()=>{});
+        setConnected(true);
+      });
+      call.on('close',()=>{ $('mirrorVideo').srcObject=null; setConnected(false); });
+      call.on('error',()=>setDesktopStatus('Video connection interrupted',false));
+    });
+    peer.on('connection', conn => {
+      if(!conn.metadata || conn.metadata.key!==key) { conn.close(); return; }
+      dataConnection=conn;
+      conn.on('data',applyMirrorControl);
+      conn.on('close',()=>{dataConnection=null;});
+    });
+    peer.on('disconnected',()=>setDesktopStatus('SIGNALING DISCONNECTED · RECONNECTING',false));
+    peer.on('error',err=>setDesktopStatus('CONNECTION ERROR · '+(err.type||'retry'),false));
+  }
+  async function startPhoneCamera() {
+    if(!peer || !peer.open) return;
+    $('startCameraBtn').disabled=true;
+    $('senderStatus').textContent='Requesting camera permission…';
+    try {
+      const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facingMode},width:{ideal:1280},height:{ideal:720}}});
+      if(mediaStream) mediaStream.getTracks().forEach(t=>t.stop());
+      mediaStream=stream; $('phonePreview').srcObject=stream; $('phonePreview').style.transform=flipped?'scaleX(-1)':'scaleX(1)';
+      mediaCall=peer.call(receiverId,stream,{metadata:{key:sessionKey}});
+      mediaCall.on('close',()=>{$('senderStatus').textContent='Video link closed.';});
+      mediaCall.on('error',err=>{$('senderStatus').textContent='Video link error: '+err.type;});
+      dataConnection=peer.connect(receiverId,{metadata:{key:sessionKey},reliable:true});
+      dataConnection.on('open',()=>{sendControl(); $('senderStatus').textContent='Connected · camera is streaming.'; $('phoneConnectionLabel').textContent='CONNECTED'; setDot('phoneConnectionDot',true); setDot('senderDot',true);});
+      dataConnection.on('error',()=>{$('senderStatus').textContent='Camera is on; remote controls could not connect.';});
+      $('stopCameraBtn').disabled=false;
+      $('startCameraBtn').textContent='Camera running';
+      $('senderStatus').textContent='Connecting to computer…';
+    } catch(err) {
+      $('senderStatus').textContent=err.name==='NotAllowedError'?'Camera permission was denied. Allow camera access and try again.':(err.message||'Could not start camera.');
+      $('senderStatus').classList.add('error'); $('startCameraBtn').disabled=false;
+    }
+  }
+  function stopPhoneCamera() {
+    if(mediaCall) mediaCall.close(); if(dataConnection) dataConnection.close();
+    if(mediaStream) mediaStream.getTracks().forEach(t=>t.stop());
+    mediaStream=null; $('phonePreview').srcObject=null; $('startCameraBtn').disabled=false; $('startCameraBtn').textContent='Start phone camera'; $('stopCameraBtn').disabled=true;
+    $('senderStatus').textContent='Camera stopped.'; $('phoneConnectionLabel').textContent='NOT CONNECTED'; setDot('phoneConnectionDot',false); setDot('senderDot',false);
+  }
+  function makePhone() {
+    $('desktopApp').classList.add('hidden'); $('phoneApp').classList.remove('hidden');
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('senderStatus').textContent='Camera access requires a secure HTTPS connection and a supported browser.'; $('startCameraBtn').disabled=true; return;
+    }
+    if(typeof Peer==='undefined') { $('senderStatus').textContent='Connection library did not load. Check your internet and reload.'; $('startCameraBtn').disabled=true; return; }
+    peer=new Peer(undefined,{debug:1});
+    peer.on('open',()=>{$('senderStatus').textContent='Ready. Tap Start phone camera.';});
+    peer.on('error',err=>{$('senderStatus').textContent='Connection error: '+(err.type||'unknown'); $('senderStatus').classList.add('error');});
+    $('startCameraBtn').addEventListener('click',startPhoneCamera);
+    $('stopCameraBtn').addEventListener('click',stopPhoneCamera);
+    $('switchCameraBtn').addEventListener('click',async()=>{
+      if(!mediaStream) { facingMode=facingMode==='user'?'environment':'user'; $('senderStatus').textContent='Camera preference set to '+facingMode+'. Start camera when ready.'; return; }
+      facingMode=facingMode==='user'?'environment':'user'; stopPhoneCamera(); await startPhoneCamera();
+    });
+    $('flipPhoneBtn').addEventListener('click',()=>{flipped=!flipped; $('phonePreview').style.transform=flipped?'scaleX(-1)':'scaleX(1)'; sendControl();});
+    document.querySelectorAll('.effect-btn').forEach(btn=>btn.addEventListener('click',()=>{
+      effect=btn.dataset.effect; document.querySelectorAll('.effect-btn').forEach(b=>b.classList.toggle('active',b===btn)); sendControl();
+    }));
+    $('zoomRange').addEventListener('input',e=>{zoom=Number(e.target.value); $('zoomValue').textContent=zoom.toFixed(1)+'×'; sendControl();});
+    window.addEventListener('pagehide',stopPhoneCamera);
+  }
+  if(isPhone) makePhone(); else {
+    makeDesktop();
+    $('flipDesktop').addEventListener('click',()=>{flipped=!flipped; $('mirrorVideo').style.transform=(flipped?'scaleX(-1)':'scaleX(1)')+' scale('+zoom+')';});
+    $('fullscreenBtn').addEventListener('click',()=>{const stage=$('mirrorStage'); if(!document.fullscreenElement) stage.requestFullscreen?.(); else document.exitFullscreen?.();});
+    $('disconnectBtn').addEventListener('click',()=>{if(mediaCall)mediaCall.close(); if(dataConnection)dataConnection.close(); $('mirrorVideo').srcObject=null; setConnected(false);});
+  }
+})();
+</script>
+</body>
+</html>
