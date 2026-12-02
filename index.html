@@ -268,7 +268,18 @@ function paint(k) {
       " · agree " + g.agree +
       " · cluster " + g.clus;
   }
-  for (const key of ["ev","od"]) {\n    const b=e[key], net=s.nn[key], lose=nnLossDigits(key);\n    if (d.length < 30) { b.querySelector(".nn").textContent="Neural: collecting context"; continue; }\n    const p=nnForward(net,nnFeatures(d,lose)).p, base=.5;\n    const state=net.samples<200?"LEARNING":p>base+.04?"RISK HIGH":p<base-.04?"RISK LOW":"NEUTRAL";\n    b.className="b "+(state==="RISK HIGH"?"WATCH":state==="RISK LOW"?"STRONG":"WAIT");\n    b.querySelector("b").textContent=Math.round(p*100)+"%";\n    b.querySelector(".l").textContent=state;\n    b.querySelector(".m").textContent="Estimated next losing digit probability · baseline 50%";\n    b.querySelector(".nn").textContent=nnSummary(s,key);\n  }\n  renderTop();\n}\n\nfunction renderTop() {
+  for (const key of ["ev","od"]) {
+    const b=e[key], net=s.nn[key], lose=nnLossDigits(key);
+    if (d.length < 30) { b.querySelector(".nn").textContent="Neural: collecting context"; continue; }
+    const p=nnForward(net,nnFeatures(d,lose)).p, base=.5;
+    const state=net.samples<200?"LEARNING":p>base+.04?"RISK HIGH":p<base-.04?"RISK LOW":"NEUTRAL";
+    b.className="b "+(state==="RISK HIGH"?"WATCH":state==="RISK LOW"?"STRONG":"WAIT");
+    b.querySelector("b").textContent=Math.round(p*100)+"%";
+    b.querySelector(".l").textContent=state;
+    b.querySelector(".m").textContent="Estimated next losing digit probability · baseline 50%";
+    b.querySelector(".nn").textContent=nnSummary(s,key);
+  }
+  renderTop();\n}\n\nfunction renderTop() {
   const tags = [];
   for (const k in S) {
     for (const x of ["o", "u"]) {
